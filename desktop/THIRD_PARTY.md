@@ -13,3 +13,8 @@ repository. Matching upstream sources and licensing details are available from
 [PyInstaller](https://github.com/pyinstaller/pyinstaller), and the corresponding
 versioned PyPI release pages. No commercial signing account or production key
 is created by this preview build.
+
+The LGPL-3.0/GPL-3.0 texts are copied verbatim from the official Qt `v6.8.3`
+source, `qtbase/LICENSES/`. Qt/PySide6 6.8.3 matching sources are at
+[Qt 6.8.3 archives](https://download.qt.io/archive/qt/6.8/6.8.3/single/)
+and [PySide 6.8.3 source](https://code.qt.io/cgit/pyside/pyside-setup.git/tree/?h=v6.8.3).

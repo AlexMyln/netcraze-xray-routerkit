@@ -71,11 +71,10 @@ def audit(directory):
     for name in archive.toc:
         if name.startswith(("tests.", "installer_preview", "installer.synthetic")):
             raise RuntimeError("ARTIFACT_TEST_MODULE_REJECTED")
-    pyz = directory / "_internal/PYZ.pyz"
-    if not pyz.exists():
-        embedded = archive.open_embedded_archive("PYZ.pyz")
-    else:
-        embedded = ZlibArchiveReader(str(pyz))
+    pyz_names = [name for name, record in archive.toc.items() if record[-1] == "z"]
+    if len(pyz_names) != 1:
+        raise RuntimeError("ARTIFACT_PYTHON_ARCHIVE_REQUIRED")
+    embedded = archive.open_embedded_archive(pyz_names[0])
     if any(name.startswith(("tests", "unittest", "PySide6.QtTest")) for name in embedded.toc):
         raise RuntimeError("ARTIFACT_TEST_MODULE_REJECTED")
     return {p.relative_to(directory).as_posix(): {"size": p.stat().st_size, "sha256": digest(p.read_bytes())} for p in files}
@@ -116,13 +115,20 @@ def main():
     # Preserve dependency notices alongside shared Qt libraries (LGPL/commercial).
     licenses = directory / "licenses"
     licenses.mkdir()
+    for source in (ROOT / "desktop/licenses").iterdir():
+        if source.is_file() and source.suffix == ".txt":
+            shutil.copyfile(source, licenses / source.name)
     for name in ("PySide6-Essentials", "shiboken6", "pyinstaller", "altgraph", "packaging", "pyinstaller-hooks-contrib"):
         dist = importlib.metadata.distribution(name)
         for entry in dist.files or []:
-            if "license" in entry.name.lower() or "copying" in entry.name.lower():
+            if "license" in str(entry).lower() or "copying" in str(entry).lower():
                 source = Path(dist.locate_file(entry))
                 if source.is_file():
                     shutil.copyfile(source, licenses / (name + "-" + entry.name))
+    # CPython's own license printer reads the matching installed license text.
+    import builtins
+    builtins.license._Printer__setup()
+    (licenses / "CPython.txt").write_text("\n".join(builtins.license._Printer__lines) + "\n")
     shutil.copyfile(ROOT / "desktop/THIRD_PARTY.md", directory / "THIRD_PARTY.md")
     files = audit(directory)
     (output / "artifact-manifest.json").write_text(json.dumps({"schema": "routerkit.desktop-artifact.v1", "source_commit": commit,
