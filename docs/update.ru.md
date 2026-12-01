@@ -4,6 +4,8 @@
 
 В этой версии нет общей команды `routerkit update` и панели. Repository code, Xray binary, установленные configs, autostart и скопированный subscription worker имеют отдельные lifecycles и границы отката. Git pull либо успешный bootstrap не равны завершённому обновлению всего комплекса.
 
+Перед переходом установленного vnext/скопированного worker на эту ревизию см. [JSON-only миграцию](json-profiles.ru.md). Export сохраняет slots/ports; recurring refresh требует настоящий JSON source. Режима совместимости URI/text/Base64 нет.
+
 ## До изменения установленного RouterKit
 
 Один раз установите принятые model/build, literal target `/opt`, management/recovery path, текущие code/artifact, настроенные slots/ports, direct overrides, native policy/client scope, autostart и subscription state. Сохраните нужный saved router config и private runtime checkpoint. Используйте доказанные данные повторно, пока состояние не изменилось.

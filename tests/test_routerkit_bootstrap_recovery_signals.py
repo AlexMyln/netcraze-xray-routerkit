@@ -69,7 +69,7 @@ def _candidate_body(
         "  : > '{}'\n"
         "  while [ ! -f '{}' ]; do /bin/sleep 0.05; done\n"
         "fi\n"
-        "printf '%s\\n' 'Xray 26.3.27'\n"
+        "printf '%s\\n' 'Xray 26.11.9'\n"
     ).format(SECRET_MARKER, pre_replacement, target, child_pid, ready, release)
 
 
@@ -267,7 +267,7 @@ class BootstrapRecoveryProcessTests(unittest.TestCase):
                 else:
                     self.assertFalse(target.exists())
             else:
-                self.assertIn(b"Xray 26.3.27", target.read_bytes())
+                self.assertIn(b"Xray 26.11.9", target.read_bytes())
             os.kill(process.pid, signum)
 
             if recovery_mode == "repeat":

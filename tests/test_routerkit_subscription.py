@@ -20,7 +20,8 @@ import routerkit_subscription as sub
 import routerkit_profile_network as network
 from routerkit_profile_source import parse_compatible_nodes
 from routerkit_xray import build_vless_outbound
-from tests.test_routerkit_profile_source import fixture_nodes, make_link
+from tests.test_routerkit_profile_source import fixture_nodes, make_json_node
+from tests.json_sources import subscription
 
 
 class SubscriptionTests(unittest.TestCase):
@@ -31,8 +32,8 @@ class SubscriptionTests(unittest.TestCase):
         self.config = sub.conf_dir(self.root)
         self.config.mkdir(parents=True, mode=0o700)
         sub.ensure_private_directory(sub.state_dir(self.root))
-        self.links = [make_link(item) for item in fixture_nodes()[:3]]
-        self.nodes = parse_compatible_nodes("\n".join(self.links))
+        self.links = [make_json_node(item) for item in fixture_nodes()[:3]]
+        self.nodes = parse_compatible_nodes(subscription(*self.links))
         self.profiles = [{"name": name, "port": port} for name, port in
                          zip(("primary", "fallback-1", "fallback-2"), sub.PORTS)]
         self.outbounds = {"outbounds": [build_vless_outbound(p, n) for p, n in
@@ -60,8 +61,10 @@ class SubscriptionTests(unittest.TestCase):
 
     def fresh_nodes(self, *, port=5443):
         links = list(self.links)
-        links[0] = links[0].replace(":" + str(self.nodes[0].port) + "?", ":%d?" % port)
-        return parse_compatible_nodes("\n".join(links))
+        value = json.loads(links[0])
+        value["settings"]["vnext"][0]["port"] = port
+        links[0] = json.dumps(value)
+        return parse_compatible_nodes(subscription(*links))
 
     def desired(self):
         return sub.updated_outbounds(self.snapshot, self.source, self.fresh_nodes())
@@ -96,7 +99,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(sub.active_snapshot(self.root), self.snapshot)
 
     def test_duplicate_label_is_rejected(self):
-        nodes = self.nodes + parse_compatible_nodes(make_link(label=self.nodes[0].name))
+        nodes = self.nodes + parse_compatible_nodes(make_json_node(label=self.nodes[0].name))
         with self.assertRaises(sub.SubscriptionError):
             sub.updated_outbounds(self.snapshot, self.source, nodes)
 
@@ -104,12 +107,12 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(sub.make_bindings(self.snapshot, self.fresh_nodes()), self.source["bindings"])
 
     def test_enrollment_does_not_adopt_changed_uuid(self):
-        changed = parse_compatible_nodes(make_link(label=self.nodes[0].name)) + self.nodes[1:]
+        changed = parse_compatible_nodes(make_json_node(label=self.nodes[0].name)) + self.nodes[1:]
         with self.assertRaises(sub.SubscriptionError):
             sub.make_bindings(self.snapshot, changed)
 
     def test_explicit_protected_selection_can_migrate_a_replaced_endpoint(self):
-        replacement = make_link(fixture_nodes()[1], label=self.nodes[0].name)
+        replacement = make_json_node(fixture_nodes()[1], label=self.nodes[0].name)
         nodes = parse_compatible_nodes(replacement) + self.nodes[1:]
         selection = {"outbounds": [build_vless_outbound(p, n) for p, n in zip(self.profiles, nodes)]
                      + self.outbounds["outbounds"][-2:]}
@@ -230,7 +233,7 @@ class SubscriptionTests(unittest.TestCase):
         output = json.dumps(sub.inspect(self.root))
         self.assertNotIn(self.source["url"], output)
         for node in self.nodes:
-            self.assertNotIn(node.uuid, output)
+            self.assertNotIn(sub.comparable_outbound(node.outbound)["settings"]["id"], output)
             self.assertNotIn(node.name, output)
 
     def test_untrusted_symlink_in_config_fails_closed(self):
@@ -265,8 +268,8 @@ class SubscriptionTests(unittest.TestCase):
         with self.assertRaisesRegex(sub.SubscriptionError, "profile set changed"):
             sub.updated_outbounds(self.snapshot, source, self.nodes)
 
-    def test_base64_source_uses_existing_protected_resolver(self):
-        payload = base64.b64encode("\n".join(self.links).encode()).decode()
+    def test_json_source_uses_existing_protected_resolver(self):
+        payload = subscription(*self.links)
         with mock.patch.object(sub, "resolve_https_source", return_value=SimpleNamespace(payload=payload)) as resolver:
             self.assertEqual(sub.fetch_nodes(self.source["url"]), self.nodes)
         resolver.assert_called_once_with(self.source["url"])

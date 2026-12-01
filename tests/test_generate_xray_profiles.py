@@ -28,39 +28,11 @@ import routerkit_profile_network as network
 import routerkit_private_io as private_io
 
 
-def fake_vless_link(name="Example", host="example.net", security="reality", network="tcp", user_id=None):
-    scheme = "vl" + "ess"
-    user_id = user_id or str(uuid.uuid4())
-    query_parts = [
-        f"security={security}",
-        f"type={network}",
-        "fp=chrome",
-        ("pb" + "k") + "=" + "A" * 43,
-        ("si" + "d") + "=00",
-        f"sni={host}",
-        "flow=xtls-rprx-vision",
-    ]
-    query = "&".join(query_parts)
-    return f"{scheme}://{user_id}@{host}:443?{query}#{name}"
+from tests.json_sources import outbound, subscription
 
 
-class ExtractVlessLinksTests(unittest.TestCase):
-    def test_extracts_plain_text_link(self):
-        link = fake_vless_link()
-
-        self.assertEqual(generator.extract_vless_links(f"node: {link}"), [link])
-
-    def test_extracts_base64_subscription_link(self):
-        link = fake_vless_link()
-        encoded = base64.b64encode((link + "\n").encode("utf-8")).decode("ascii")
-
-        self.assertEqual(generator.extract_vless_links(encoded), [link])
-
-    def test_extracts_json_link(self):
-        link = fake_vless_link()
-        text = json.dumps({"profiles": [{"url": link}]})
-
-        self.assertEqual(generator.extract_vless_links(text), [link])
+def fake_json_node(name="Example", host="example.net", **kwargs):
+    return json.dumps(outbound(tag=name, host=host, **kwargs))
 
 
 class SubscriptionAcquisitionTests(unittest.TestCase):
@@ -74,11 +46,11 @@ class SubscriptionAcquisitionTests(unittest.TestCase):
     def test_environment_subscription_url_uses_safe_shared_resolver(self):
         source = "https://source.example/from-env"
         result = network.ResolvedPayload("payload", 7, 0)
-        with mock.patch.dict(os.environ, {"SYNTHETIC_SUBSCRIPTION_URL": source}):
+        with mock.patch.dict(os.environ, {"ROUTERKIT_SYNTHETIC_SUBSCRIPTION_URL": source}):
             with mock.patch.object(generator, "resolve_https_source", return_value=result) as resolver:
                 self.assertEqual(
                     generator.get_subscription_text(
-                        {"subscription_url_env": "SYNTHETIC_SUBSCRIPTION_URL"}
+                        {"subscription_url_env": "ROUTERKIT_SYNTHETIC_SUBSCRIPTION_URL"}
                     ),
                     "payload",
                 )
@@ -92,11 +64,11 @@ class SubscriptionAcquisitionTests(unittest.TestCase):
             self.assertEqual(generator.get_subscription_text({"subscription_url": surrounded}), "payload")
         resolver.assert_called_once_with(source)
 
-        with mock.patch.dict(os.environ, {"SYNTHETIC_SUBSCRIPTION_URL": surrounded}):
+        with mock.patch.dict(os.environ, {"ROUTERKIT_SYNTHETIC_SUBSCRIPTION_URL": surrounded}):
             with mock.patch.object(generator, "resolve_https_source", return_value=result) as resolver:
                 self.assertEqual(
                     generator.get_subscription_text(
-                        {"subscription_url_env": "SYNTHETIC_SUBSCRIPTION_URL"}
+                        {"subscription_url_env": "ROUTERKIT_SYNTHETIC_SUBSCRIPTION_URL"}
                     ),
                     "payload",
                 )
@@ -135,18 +107,18 @@ class SubscriptionAcquisitionTests(unittest.TestCase):
                 generator.get_subscription_text({"subscription_url": source})
         self.assertNotIn(source, str(caught.exception))
 
-    def test_local_file_and_direct_vless_paths_remain_offline(self):
-        link = fake_vless_link()
+    def test_local_json_file_requires_private_mode_and_legacy_field_is_rejected(self):
+        text = fake_json_node()
         with tempfile.TemporaryDirectory() as directory:
-            source_file = Path(directory) / "source.txt"
-            source_file.write_text(link, encoding="utf-8")
-            with mock.patch.object(
-                generator, "resolve_https_source", side_effect=AssertionError("network attempted")
-            ):
-                self.assertEqual(
-                    generator.get_subscription_text({"subscription_file": str(source_file)}), link
-                )
-                self.assertEqual(generator.get_subscription_text({"vless": link}), link)
+            source = Path(directory) / "source.json"
+            source.write_text(text)
+            source.chmod(0o600)
+            self.assertEqual(generator.get_subscription_text({"subscription_file": str(source)}), text)
+            with self.assertRaises(SystemExit):
+                generator.get_subscription_text({"vless": text})
+            source.chmod(0o644)
+            with self.assertRaises(private_io.PrivateFileError):
+                generator.get_subscription_text({"subscription_file": str(source)})
 
     def test_urllib_request_urlopen_is_absent_from_generator(self):
         source = (ROOT / "scripts" / "generate-xray-profiles.py").read_text(encoding="utf-8")
@@ -154,56 +126,15 @@ class SubscriptionAcquisitionTests(unittest.TestCase):
         self.assertNotIn("urlopen", source)
 
 
-class ParseVlessTests(unittest.TestCase):
-    def test_parses_expected_fields(self):
-        node = generator.parse_vless(fake_vless_link())
-
-        self.assertEqual(node["host"], "example.net")
-        self.assertEqual(node["port"], 443)
-        self.assertEqual(node["security"], "reality")
-        self.assertEqual(node["network"], "tcp")
-        self.assertEqual(node["sni"], "example.net")
-        self.assertEqual(node["fp"], "chrome")
-        self.assertEqual(node["pbk"], "A" * 43)
-        self.assertEqual(node["sid"], "00")
-        self.assertEqual(node["flow"], "xtls-rprx-vision")
-
-
 class SelectNodeTests(unittest.TestCase):
-    def setUp(self):
-        self.links = [
-            fake_vless_link(name="Alpha", host="alpha.example.net"),
-            fake_vless_link(name="Beta", host="beta.example.com"),
-            fake_vless_link(name="Grpc", network="grpc"),
-        ]
-
-    def test_selects_by_index(self):
-        node = generator.select_node(self.links, {"index": 1})
-
-        self.assertEqual(node["name"], "Beta")
-
-    def test_selects_by_name_contains(self):
-        node = generator.select_node(self.links, {"name_contains": "alp"})
-
-        self.assertEqual(node["host"], "alpha.example.net")
-
-    def test_selects_by_host_contains(self):
-        node = generator.select_node(self.links, {"host_contains": "example.com"})
-
-        self.assertEqual(node["name"], "Beta")
-
-    def test_requires_security_and_network(self):
-        node = generator.select_node(
-            self.links,
-            {
-                "require_security": "reality",
-                "require_network": "tcp",
-                "host_contains": "alpha",
-            },
-        )
-
-        self.assertEqual(node["network"], "tcp")
-        self.assertEqual(node["security"], "reality")
+    def test_exact_identity_and_no_order_or_fuzzy_fallback(self):
+        nodes = generator.parse_compatible_nodes(subscription(fake_json_node("Alpha"), fake_json_node("Beta")))
+        for ordered in (nodes, list(reversed(nodes))):
+            self.assertEqual(generator.select_node(ordered, {"tag": "Beta"}).name, "Beta")
+        for selector in ({}, {"index": 0}, {"name_contains": "Alpha"}, {"host_contains": "example"},
+                         {"tag": "Missing"}, {"tag": "Alpha", "index": 0}):
+            with self.subTest(selector=selector), self.assertRaises(SystemExit):
+                generator.select_node(nodes, selector)
 
 
 class BuildConfigTests(unittest.TestCase):
@@ -249,7 +180,7 @@ class BuildConfigTests(unittest.TestCase):
     def test_profiles_document_from_shared_core_generates_fragments_and_safe_manifest(self):
         import routerkit_profile_source as core
 
-        nodes = [core.parse_vless(fake_vless_link(name=name, host=f"{name}.example")) for name in ("one", "two", "three")]
+        nodes = [core.parse_compatible_nodes(fake_json_node(name=name, host=f"{name}.example"))[0] for name in ("one", "two", "three")]
         document = core.build_profiles_document(core.select_nodes(nodes, 1, [2, 3]))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -593,9 +524,10 @@ class BuildConfigTests(unittest.TestCase):
             self.write_prior_manifest(target)
             profiles = root / "profiles.json"
             profiles.write_text(
-                json.dumps({"profiles": [{"name": "primary", "port": 1082}]}),
+                json.dumps({"schema": "routerkit.profiles.v2", "profiles": [{"name": "primary", "port": 1082}]}),
                 encoding="utf-8",
             )
+            profiles.chmod(0o600)
             old_argv = sys.argv
             try:
                 sys.argv = [
@@ -611,10 +543,10 @@ class BuildConfigTests(unittest.TestCase):
                 sys.argv = old_argv
             self.assertFalse(target.exists())
 
-    def test_generator_reexports_shared_parser(self):
+    def test_generator_uses_shared_json_parser(self):
         import routerkit_profile_source as core
 
-        self.assertIs(generator.parse_vless, core.parse_vless)
+        self.assertIs(generator.parse_compatible_nodes, core.parse_compatible_nodes)
 
 
 if __name__ == "__main__":

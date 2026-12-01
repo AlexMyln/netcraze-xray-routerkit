@@ -1,58 +1,31 @@
 #!/usr/bin/env python3
-"""Offline, secret-safe parsing and selection for RouterKit profile sources.
+"""Bounded JSON-only Xray import. No network or URI compatibility path.
 
-The deliberately narrow compatibility policy in this module accepts VLESS
-Reality nodes using TCP (or Xray's equivalent ``raw`` spelling) and either no
-flow or ``xtls-rprx-vision``.  It performs no network access.
+Keep supported outbound JSON intact; reject dependencies this importer cannot
+carry into RouterKit's loopback/slot/routing ownership boundary.
 """
-
 from __future__ import annotations
 
-import base64
-import binascii
+import copy
 import json
+import math
 import os
 import re
 import stat
 import tempfile
-import urllib.parse
-import uuid as uuid_module
-from collections.abc import Iterator
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
-
 MAX_PAYLOAD_BYTES = 1024 * 1024
-MAX_DECODED_BYTES = 1024 * 1024
 MAX_JSON_DEPTH = 32
-MAX_CANDIDATE_LINKS = 4096
-MAX_LABEL_LENGTH = 48
-
-_VLESS_PREFIX = "vless" + "://"
-_VLESS_RE = re.compile(re.escape(_VLESS_PREFIX), re.IGNORECASE)
-_ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
-_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-_UUID_RE = re.compile(
-    r"(?i)(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
-    r"[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])"
-)
-_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])")
-_UNSAFE_LABEL_WORD_RE = re.compile(
-    r"(?i)(?:secret|credential|password|passwd|bearer|private[ _-]?key|public[ _-]?key|"
-    r"short[ _-]?id|access[ _-]?token)"
-)
-_ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_SHORT_ID_RE = re.compile(r"^(?:[0-9a-fA-F]{2}){0,8}$")
-_PUBLIC_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
-_FINGERPRINTS = {
-    "chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq",
-    "random", "randomized",
-}
+MAX_NODES = 4096
+PROFILES_SCHEMA = "routerkit.profiles.v2"
 
 
 class ProfileSourceError(Exception):
-    """Base class for errors that are safe to display to a user."""
+    """Only fixed, source-independent messages may escape the import boundary."""
 
 
 class PayloadValidationError(ProfileSourceError):
@@ -71,78 +44,310 @@ class OutputExistsError(ProfileSourceError):
     pass
 
 
-def _inspect_output_destination(destination: Path) -> Optional[os.stat_result]:
+def validate_env_name(name: str) -> None:
+    if not isinstance(name, str) or not re.fullmatch(r"ROUTERKIT_[A-Za-z0-9_]+", name):
+        raise PayloadValidationError("Use a dedicated ROUTERKIT_* environment variable.")
+
+
+def _pairs(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise PayloadValidationError("Duplicate JSON object keys are not supported.")
+        result[key] = value
+    return result
+
+
+def _invalid_constant(value):
+    raise PayloadValidationError("Non-finite JSON numbers are not supported.")
+
+
+def _depth(value, depth=0):
+    if depth > MAX_JSON_DEPTH:
+        raise PayloadValidationError("Payload JSON nesting is too deep.")
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _depth(key, depth + 1)
+            _depth(item, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            _depth(item, depth + 1)
+    elif isinstance(value, str):
+        value.encode("utf-8")  # reject escaped unpaired surrogates too
+    elif isinstance(value, float) and not math.isfinite(value):
+        raise PayloadValidationError("Non-finite JSON numbers are not supported.")
+
+
+def load_json_payload(payload):
+    if not isinstance(payload, str):
+        raise PayloadValidationError("Payload must be UTF-8 JSON text.")
     try:
-        metadata = destination.lstat()
-    except FileNotFoundError:
-        return None
-    except OSError:
-        raise ProfileSourceError("Could not inspect the private output path.") from None
-    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
-        raise ProfileSourceError("Private output path must be a regular, non-symlink file.")
-    return metadata
+        if len(payload.encode("utf-8")) > MAX_PAYLOAD_BYTES:
+            raise PayloadValidationError("Payload is too large.")
+        value = json.loads(payload, object_pairs_hook=_pairs, parse_constant=_invalid_constant)
+        _depth(value)
+        return value
+    except (ValueError, UnicodeError, RecursionError):
+        raise PayloadValidationError("Expected Xray JSON; URI, text and Base64 inputs are not supported.") from None
+
+
+def _object(value, message):
+    if not isinstance(value, dict):
+        raise NodeValidationError(message)
+    return value
+
+
+def _text(value, maximum=1024):
+    return (isinstance(value, str) and 0 < len(value) <= maximum
+            and not any(ord(c) < 32 or 127 <= ord(c) < 160 for c in value))
+
+
+def _endpoint(value):
+    if (not _text(value, 255) or any(c.isspace() for c in value)
+            or any(c in value for c in "/?#@")):
+        raise NodeValidationError("VLESS endpoint is invalid.")
+
+
+USER_KEYS = {"id", "encryption", "flow", "level", "email", "seed", "testpre", "testseed"}
+STREAM_KEYS = {"network", "security", "tcpSettings", "rawSettings", "xhttpSettings",
+               "tlsSettings", "realitySettings", "sockopt"}
+# These fields introduce other outbounds, inbound/reverse routing, filesystem
+# reads/writes, or native routing outside RouterKit's ownership. Check recursively
+# including XHTTP extra/downloadSettings and nested socket options.
+DEPENDENCIES = {"dialerProxy", "proxySettings", "reverse", "detour", "interface",
+                "mark", "tproxy", "certificateFile", "keyFile", "keyLog",
+                "masterKeyLog", "echConfigListFile", "echServerKeysFile"}
+
+
+def _dependencies(value):
+    if isinstance(value, dict):
+        if DEPENDENCIES.intersection(value):
+            raise NodeValidationError("Outbound has an unsupported proxy, routing or file dependency.")
+        for key, item in value.items():
+            if key == "headers":
+                if not isinstance(item, dict) or any(not isinstance(k, str) or not isinstance(v, str)
+                                                     for k, v in item.items()):
+                    raise NodeValidationError("HTTP headers must be a string map.")
+                continue  # header names are data, not native socket/proxy fields
+            _dependencies(item)
+    elif isinstance(value, list):
+        for item in value:
+            _dependencies(item)
+
+
+def flat_settings(outbound):
+    """Canonical comparison only. Generation always preserves the original JSON."""
+    settings = copy.deepcopy(outbound["settings"])
+    if "vnext" in settings:
+        server = settings["vnext"][0]
+        return dict(server["users"][0], address=server["address"], port=server["port"])
+    return settings
+
+
+def _comparison_value(outbound, *, ignore_port=False):
+    result = copy.deepcopy(outbound)
+    result.pop("tag", None)
+    result["settings"] = flat_settings(result)
+    settings = result["settings"]
+    settings["id"] = str(uuid.UUID(settings["id"]))
+    settings["address"] = settings["address"].lower()
+    if ignore_port:
+        settings.pop("port", None)
+    stream = result.get("streamSettings", {})
+    if stream.get("network") == "raw":
+        stream["network"] = "tcp"
+    if "rawSettings" in stream:
+        stream["tcpSettings"] = stream.pop("rawSettings")
+    return result
+
+
+def comparable_outbound(outbound, *, ignore_port=False):
+    return _comparison_value(validate_outbound(outbound).outbound, ignore_port=ignore_port)
 
 
 @dataclass(frozen=True, repr=False)
-class NodeRecord(Mapping[str, Any]):
-    """A parsed node. Secret-bearing fields are excluded from ``repr``."""
-
+class NodeRecord:
     name: str = field(repr=False)
-    uuid: str = field(repr=False)
-    host: str = field(repr=False)
-    port: int
-    network: str
-    security: str
-    flow: str
-    sni: str = field(repr=False)
-    fp: str
-    public_key: str = field(repr=False)
-    short_id: str = field(repr=False)
-    spider_path: str = field(repr=False)
-    raw_link: str = field(repr=False)
+    _outbound: dict = field(repr=False)
 
-    _KEYS = (
-        "name", "uuid", "host", "port", "network", "security", "flow",
-        "sni", "fp", "pbk", "sid", "spx",
-    )
-
-    def __repr__(self) -> str:
-        return (
-            "NodeRecord(port={!r}, network={!r}, security={!r}, flow={!r}, fp={!r})"
-        ).format(self.port, self.network, self.security, self.flow, self.fp)
-
-    def __getitem__(self, key: str) -> Any:
-        if key not in self._KEYS:
-            raise KeyError(key)
-        aliases = {"pbk": "public_key", "sid": "short_id", "spx": "spider_path"}
-        key = aliases.get(key, key)
-        return getattr(self, key)
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._KEYS)
-
-    def __len__(self) -> int:
-        return len(self._KEYS)
+    def __repr__(self):
+        return "NodeRecord(<protected JSON>)"
 
     @property
-    def pbk(self) -> str:
-        return self.public_key
+    def outbound(self):
+        return copy.deepcopy(self._outbound)
 
     @property
-    def sid(self) -> str:
-        return self.short_id
+    def port(self):
+        return flat_settings(self._outbound)["port"]
 
     @property
-    def spx(self) -> str:
-        return self.spider_path
+    def network(self):
+        network = self._outbound.get("streamSettings", {}).get("network", "tcp")
+        return "tcp" if network == "raw" else network
 
     @property
-    def canonical_identity(self) -> tuple[Any, ...]:
-        return (
-            self.uuid.lower(), self.host.lower(), self.port, self.network,
-            self.security, self.flow, self.sni.lower(), self.fp.lower(),
-            self.public_key, self.short_id.lower(), self.spider_path,
-        )
+    def security(self):
+        return self._outbound.get("streamSettings", {}).get("security", "none")
+
+    @property
+    def flow(self):
+        return flat_settings(self._outbound).get("flow", "")
+
+    @property
+    def canonical_identity(self):
+        return json.dumps(_comparison_value(self._outbound), sort_keys=True,
+                          ensure_ascii=True, separators=(",", ":"))
+
+
+def validate_stream(stream, *, download=False):
+    _object(stream, "Stream settings must be an object.")
+    if set(stream) - (STREAM_KEYS | ({"address", "port"} if download else set())):
+        raise NodeValidationError("Unsupported stream settings or dependencies.")
+    network, security = stream.get("network", "tcp"), stream.get("security", "none")
+    if network not in ("tcp", "raw", "xhttp") or security not in ("none", "tls", "reality"):
+        raise NodeValidationError("Supported transports are TCP/raw and XHTTP with none, TLS or Reality.")
+    for key in STREAM_KEYS - {"network", "security"}:
+        if key in stream:
+            _object(stream[key], "Transport and security settings must be objects.")
+    if ("tcpSettings" in stream and "rawSettings" in stream
+            or network == "xhttp" and ({"tcpSettings", "rawSettings"} & set(stream))
+            or network != "xhttp" and "xhttpSettings" in stream
+            or security != "tls" and "tlsSettings" in stream
+            or security != "reality" and "realitySettings" in stream):
+        raise NodeValidationError("Conflicting transport or security settings.")
+    if security == "reality":
+        reality = stream.get("realitySettings", {})
+        # New Xray calls the public credential password; retain either spelling,
+        # but never permit precedence to hide two different credentials.
+        key = reality.get("password", reality.get("publicKey", ""))
+        if ("password" in reality and "publicKey" in reality or
+                not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", key)
+                or not isinstance(reality.get("shortId", ""), str)
+                or not re.fullmatch(r"(?:[0-9a-fA-F]{2}){0,8}", reality.get("shortId", ""))):
+            raise NodeValidationError("Reality credential is invalid or ambiguous.")
+    if download:
+        if "address" in stream:
+            _endpoint(stream["address"])
+        if "port" in stream and (type(stream["port"]) is not int or not 1 <= stream["port"] <= 65535):
+            raise NodeValidationError("XHTTP download port is invalid.")
+    xhttp = stream.get("xhttpSettings", {})
+    layers = [xhttp]
+    if "extra" in xhttp:
+        layers.append(_object(xhttp["extra"], "XHTTP extra must be an object."))
+    for layer in layers:
+        if "downloadSettings" in layer:
+            validate_stream(layer["downloadSettings"], download=True)
+
+
+def validate_outbound(value, *, identity=None):
+    _object(value, "VLESS outbound must be a JSON object.")
+    if (set(value) - {"tag", "protocol", "settings", "streamSettings", "mux"}
+            or value.get("protocol") != "vless"):
+        raise NodeValidationError("Unsupported outbound fields or protocol.")
+    if not _text(value.get("tag")):
+        raise NodeValidationError("Each VLESS outbound needs an explicit nonempty tag.")
+    settings = _object(value.get("settings"), "VLESS settings must be an object.")
+    if "vnext" in settings:
+        servers = settings["vnext"]
+        if (set(settings) != {"vnext"} or not isinstance(servers, list) or len(servers) != 1
+                or not isinstance(servers[0], dict) or set(servers[0]) != {"address", "port", "users"}
+                or not isinstance(servers[0]["users"], list) or len(servers[0]["users"]) != 1):
+            raise NodeValidationError("Use one VLESS vnext server/user; mixed flat settings are ambiguous.")
+        server = servers[0]
+        user = _object(server["users"][0], "VLESS user must be an object.")
+        if set(user) - USER_KEYS:
+            raise NodeValidationError("Unsupported VLESS user fields or dependencies.")
+        address, port = server["address"], server["port"]
+    else:
+        if set(settings) - (USER_KEYS | {"address", "port"}):
+            raise NodeValidationError("Unsupported flat VLESS settings or dependencies.")
+        user = settings
+        address, port = settings.get("address"), settings.get("port")
+    _endpoint(address)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise NodeValidationError("VLESS server port is invalid.")
+    try:
+        uuid.UUID(user.get("id", ""))
+    except (ValueError, AttributeError, TypeError):
+        raise NodeValidationError("VLESS user identifier must be a UUID.") from None
+    if not _text(user.get("encryption"), 4096) or user.get("flow", "") not in ("", "xtls-rprx-vision"):
+        raise NodeValidationError("VLESS encryption or flow is invalid.")
+    for key in ("level", "testpre"):
+        if key in user and (type(user[key]) is not int or not 0 <= user[key] <= 0xffffffff):
+            raise NodeValidationError("VLESS numeric user setting is invalid.")
+    if "testseed" in user and (not isinstance(user["testseed"], list) or
+            any(type(i) is not int or not 0 <= i <= 0xffffffff for i in user["testseed"])):
+        raise NodeValidationError("VLESS test seed is invalid.")
+    for key in ("email", "seed"):
+        if key in user and not isinstance(user[key], str):
+            raise NodeValidationError("VLESS user metadata is invalid.")
+    validate_stream(value.get("streamSettings", {}))
+    network = value.get("streamSettings", {}).get("network", "tcp")
+    security = value.get("streamSettings", {}).get("security", "none")
+    if user.get("flow") and (network == "xhttp" or security not in {"tls", "reality"}):
+        raise NodeValidationError("Vision flow requires TCP/raw with TLS or Reality.")
+    if "mux" in value:
+        _object(value["mux"], "Mux settings must be an object.")
+    _dependencies(value)
+    name = identity if identity is not None else value["tag"]
+    if not _text(name):
+        raise NodeValidationError("JSON node identity is invalid.")
+    return NodeRecord(name, copy.deepcopy(value))
+
+
+def _config_nodes(value):
+    _object(value, "Each JSON subscription entry must be a config or outbound object.")
+    if "protocol" in value:
+        return [validate_outbound(value)]
+    if set(value) - {"outbounds", "remarks", "inbounds", "dns", "routing", "log"}:
+        raise PayloadValidationError("Unsupported full-config sections; export independent VLESS outbounds.")
+    # These are not silently discarded. RouterKit owns inbounds/routing and this
+    # importer deliberately does not import a DNS/outbound dependency graph.
+    if value.get("inbounds") not in (None, []) or value.get("routing") not in (None, {}):
+        raise PayloadValidationError("Source inbounds/routing are outside the import boundary; export outbounds only.")
+    if value.get("dns") not in (None, {}):
+        raise PayloadValidationError("Source DNS dependencies are unsupported; export independent outbounds.")
+    if "log" in value and value["log"] not in ({}, {"loglevel": "warning"}, {"loglevel": "none"}):
+        raise PayloadValidationError("Source logging settings are outside the import boundary.")
+    outbounds = value.get("outbounds")
+    if not isinstance(outbounds, list) or not outbounds or len(outbounds) > MAX_NODES + 2:
+        raise PayloadValidationError("Expected a bounded nonempty outbounds array.")
+    tags = set()
+    for outbound in outbounds:
+        _object(outbound, "Outbound must be an object.")
+        tag = outbound.get("tag")
+        if not _text(tag) or tag in tags:
+            raise SelectionError("Outbound tags are missing or duplicated.")
+        tags.add(tag)
+    nodes = []
+    for outbound in outbounds:
+        if outbound in ({"tag": "direct", "protocol": "freedom"},
+                        {"tag": "block", "protocol": "blackhole"}):
+            continue  # exact RouterKit builtins are regenerated locally
+        nodes.append(validate_outbound(outbound))
+    if "remarks" in value:
+        if len(nodes) != 1 or not _text(value["remarks"]):
+            raise SelectionError("Config remarks identity requires exactly one VLESS outbound.")
+        nodes = [validate_outbound(nodes[0].outbound, identity=value["remarks"])]
+    return nodes
+
+
+def parse_compatible_nodes(payload: str) -> list[NodeRecord]:
+    value = load_json_payload(payload)
+    entries = value if isinstance(value, list) else [value]
+    if not 1 <= len(entries) <= MAX_NODES:
+        raise PayloadValidationError("JSON subscription has an invalid entry count.")
+    nodes = []
+    for entry in entries:
+        nodes.extend(_config_nodes(entry))
+        if len(nodes) > MAX_NODES:
+            raise PayloadValidationError("JSON subscription has too many nodes.")
+    if not nodes:
+        raise NodeValidationError("JSON source has no independent VLESS outbounds.")
+    if len({n.name for n in nodes}) != len(nodes) or len({n.canonical_identity for n in nodes}) != len(nodes):
+        raise SelectionError("JSON node identity is duplicated or ambiguous.")
+    return nodes
 
 
 @dataclass(frozen=True, repr=False)
@@ -150,253 +355,13 @@ class SelectedNodes:
     primary: NodeRecord = field(repr=False)
     fallbacks: tuple[NodeRecord, ...] = field(default=(), repr=False)
 
-    def __repr__(self) -> str:
-        return f"SelectedNodes(fallback_count={len(self.fallbacks)})"
-
-
-def validate_env_name(name: str) -> None:
-    if not _ENV_NAME_RE.fullmatch(name):
-        raise PayloadValidationError("Invalid environment variable name.")
-
-
-def _bounded_utf8_size(text: str, limit: int, message: str) -> int:
-    try:
-        size = len(text.encode("utf-8"))
-    except UnicodeEncodeError:
-        raise PayloadValidationError("Payload is not valid UTF-8 text.") from None
-    if size > limit:
-        raise PayloadValidationError(message)
-    return size
-
-
-def _extract_from_string(text: str, found: list[str]) -> None:
-    for start_match in _VLESS_RE.finditer(text):
-        start = start_match.start()
-        end = start
-        while end < len(text) and text[end] not in "\r\n\t \"'<>[]{}":
-            end += 1
-        candidate = text[start:end].rstrip(",;")
-        if candidate:
-            found.append(candidate)
-            if len(found) > MAX_CANDIDATE_LINKS:
-                raise PayloadValidationError("Payload contains too many candidate links.")
-
-
-def _iter_json_strings(value: Any, depth: int = 0) -> Iterator[str]:
-    if depth > MAX_JSON_DEPTH:
-        raise PayloadValidationError("Payload JSON nesting is too deep.")
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, list):
-        for item in value:
-            yield from _iter_json_strings(item, depth + 1)
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _iter_json_strings(item, depth + 1)
-
-
-def _maybe_base64_decode(text: str) -> Optional[str]:
-    compact = "".join(text.split())
-    if not compact or len(compact) < 8:
-        return None
-    if not re.fullmatch(r"[A-Za-z0-9+/_-]*={0,2}", compact):
-        return None
-    # Check the decoded bound before allocating a potentially large buffer.
-    if ((len(compact) + 3) // 4) * 3 > MAX_DECODED_BYTES + 2:
-        raise PayloadValidationError("Decoded payload is too large.")
-    padded = compact + "=" * (-len(compact) % 4)
-    try:
-        # Keep both alphabets without the newer-Python altchars deprecation
-        # for standard '/' and '+'. Validation remains strict after translation.
-        decoded = base64.b64decode(padded.replace("-", "+").replace("_", "/"), validate=True)
-        if len(decoded) > MAX_DECODED_BYTES:
-            raise PayloadValidationError("Decoded payload is too large.")
-        return decoded.decode("utf-8")
-    except (binascii.Error, UnicodeDecodeError):
-        return None
-
-
-def _collect_payload_links(text: str, found: list[str]) -> None:
-    try:
-        parsed = json.loads(text)
-    except json.JSONDecodeError:
-        parsed = None
-    except RecursionError:
-        raise PayloadValidationError("Payload JSON nesting is too deep.") from None
-    if parsed is not None:
-        for value in _iter_json_strings(parsed):
-            _extract_from_string(value, found)
-    else:
-        _extract_from_string(text, found)
-
-
-def extract_vless_links(
-    payload: str,
-    *,
-    max_payload_bytes: int = MAX_PAYLOAD_BYTES,
-) -> list[str]:
-    """Extract candidate links in deterministic order with one Base64 pass."""
-
-    if not isinstance(payload, str):
-        raise PayloadValidationError("Payload must be text.")
-    _bounded_utf8_size(payload, max_payload_bytes, "Payload is too large.")
-    found: list[str] = []
-    _collect_payload_links(payload, found)
-    decoded = _maybe_base64_decode(payload)
-    if decoded is not None:
-        _collect_payload_links(decoded, found)
-
-    result: list[str] = []
-    seen: set[str] = set()
-    for link in found:
-        if link not in seen:
-            seen.add(link)
-            result.append(link)
-    return result
-
-
-def _query_value(query: Mapping[str, list[str]], *names: str, default: str = "") -> str:
-    lowered = {key.lower(): value for key, value in query.items()}
-    for name in names:
-        values = lowered.get(name.lower())
-        if values:
-            return values[0]
-    return default
-
-
-def parse_vless(link: str) -> NodeRecord:
-    """Parse and strictly validate one compatible VLESS Reality/TCP link."""
-
-    try:
-        parsed = urllib.parse.urlsplit(link)
-        port = parsed.port
-        host = parsed.hostname
-        user_id = urllib.parse.unquote(parsed.username or "")
-        has_password = parsed.password is not None
-    except (ValueError, UnicodeError):
-        raise NodeValidationError("Malformed VLESS node.") from None
-
-    if parsed.scheme.lower() != "vless":
-        raise NodeValidationError("Unsupported node scheme.")
-    if (
-        not host
-        or any(character.isspace() for character in host)
-        or port is None
-        or not (1 <= port <= 65535)
-    ):
-        raise NodeValidationError("VLESS node endpoint is invalid.")
-    if has_password:
-        raise NodeValidationError("VLESS user information is invalid.")
-    try:
-        canonical_uuid = str(uuid_module.UUID(user_id))
-    except (ValueError, AttributeError):
-        raise NodeValidationError("VLESS user identifier is invalid.") from None
-
-    try:
-        query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True, strict_parsing=False)
-        label = urllib.parse.unquote(parsed.fragment or "")
-    except (ValueError, UnicodeError):
-        raise NodeValidationError("Malformed VLESS node parameters.") from None
-
-    security = _query_value(query, "security").strip().lower()
-    raw_network = _query_value(query, "type", "network", default="tcp").strip().lower() or "tcp"
-    network = "tcp" if raw_network in {"tcp", "raw"} else raw_network
-    flow = _query_value(query, "flow").strip().lower()
-    public_key = _query_value(query, "pbk", "publicKey").strip()
-    short_id = _query_value(query, "sid", "shortId").strip()
-    server_name = _query_value(query, "sni", "serverName").strip() or host
-    fingerprint = _query_value(query, "fp", "fingerprint", default="chrome").strip().lower() or "chrome"
-    spider_path = _query_value(query, "spx", "spiderX", default="/").strip() or "/"
-
-    if security != "reality":
-        raise NodeValidationError("VLESS node uses unsupported security.")
-    if network != "tcp":
-        raise NodeValidationError("VLESS node uses unsupported transport.")
-    if flow not in {"", "xtls-rprx-vision"}:
-        raise NodeValidationError("VLESS node uses unsupported flow.")
-    if not _PUBLIC_KEY_RE.fullmatch(public_key):
-        raise NodeValidationError("VLESS Reality public key is invalid.")
-    if not _SHORT_ID_RE.fullmatch(short_id):
-        raise NodeValidationError("VLESS Reality short ID is invalid.")
-    if fingerprint not in _FINGERPRINTS:
-        raise NodeValidationError("VLESS fingerprint is unsupported.")
-    if (
-        _CONTROL_RE.search(server_name)
-        or any(character.isspace() for character in server_name)
-        or any(character in server_name for character in "/?#@")
-        or len(server_name) > 255
-    ):
-        raise NodeValidationError("VLESS server name is invalid.")
-    if _CONTROL_RE.search(spider_path) or len(spider_path) > 1024:
-        raise NodeValidationError("VLESS spider path is invalid.")
-    if not spider_path.startswith("/"):
-        spider_path = "/" + spider_path
-
-    return NodeRecord(
-        name=label,
-        uuid=canonical_uuid,
-        host=host,
-        port=port,
-        network=network,
-        security=security,
-        flow=flow,
-        sni=server_name,
-        fp=fingerprint,
-        public_key=public_key,
-        short_id=short_id,
-        spider_path=spider_path,
-        raw_link=link,
-    )
-
-
-def parse_compatible_nodes(payload: str) -> list[NodeRecord]:
-    links = extract_vless_links(payload)
-    if not links:
-        raise PayloadValidationError("No VLESS nodes were found in the payload.")
-    nodes: list[NodeRecord] = []
-    identities: set[tuple[Any, ...]] = set()
-    for link in links:
-        try:
-            node = parse_vless(link)
-        except NodeValidationError:
-            continue
-        if node.canonical_identity not in identities:
-            identities.add(node.canonical_identity)
-            nodes.append(node)
-    if not nodes:
-        raise NodeValidationError("No compatible VLESS Reality/TCP nodes were found.")
-    return nodes
-
-
-def safe_label(label: str, fallback_index: int) -> str:
-    value = _ANSI_RE.sub("", label)
-    value = _CONTROL_RE.sub(" ", value)
-    value = " ".join(value.split()).strip()
-    unsafe = (
-        not value
-        or "://" in value
-        or "@" in value
-        or bool(_UUID_RE.search(value))
-        or bool(_TOKEN_RE.search(value))
-        or bool(_UNSAFE_LABEL_WORD_RE.search(value))
-    )
-    if unsafe:
-        return f"Node {fallback_index}"
-    if len(value) > MAX_LABEL_LENGTH:
-        value = value[: MAX_LABEL_LENGTH - 1].rstrip() + "…"
-    return value or f"Node {fallback_index}"
+    def __repr__(self):
+        return "SelectedNodes(<protected JSON>)"
 
 
 def safe_node_summary(node: NodeRecord, index: int) -> dict[str, object]:
-    return {
-        "index": index,
-        "label": safe_label(node.name, index),
-        "port": node.port,
-        "security": "reality",
-        "network": "tcp",
-        "flow": node.flow or "none",
-        "fingerprint": node.fp,
-    }
+    return {"index": index, "label": "Node %d" % index, "port": node.port,
+            "security": node.security, "network": node.network, "flow": node.flow or "none"}
 
 
 def select_nodes(
@@ -425,22 +390,21 @@ def select_nodes(
 def build_profiles_document(selection: SelectedNodes) -> dict[str, object]:
     nodes = (selection.primary,) + selection.fallbacks
     names = ("primary", "fallback-1", "fallback-2")
-    ports = (1082, 1083, 1084)
-    return {
-        "profiles": [
-            {
-                "name": names[index],
-                "port": ports[index],
-                "vless": node.raw_link,
-                "select": {
-                    "index": 0,
-                    "require_security": "reality",
-                    "require_network": "tcp",
-                },
-            }
-            for index, node in enumerate(nodes)
-        ]
-    }
+    return {"schema": PROFILES_SCHEMA, "profiles": [
+        {"name": names[i], "port": 1082 + i, "outbound": node.outbound}
+        for i, node in enumerate(nodes)]}
+
+
+def _inspect_output_destination(destination: Path) -> Optional[os.stat_result]:
+    try:
+        metadata = destination.lstat()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise ProfileSourceError("Could not inspect the private output path.") from None
+    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
+        raise ProfileSourceError("Private output path must be a regular, non-symlink file.")
+    return metadata
 
 
 def write_private_json(

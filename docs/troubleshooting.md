@@ -47,7 +47,7 @@ Never disable TLS verification or bypass the destination policy. A restored old 
 
 ## Subscription did not update
 
-Inspect `configured`, `enabled`, `scheduler_running`, `pending_recovery`, timestamps and result. A cron file alone is not a running scheduler. The fixed job uses router time; check the router clock before expecting a tick. Static VLESS exports cannot refresh, and full Xray JSON input is not currently supported.
+Inspect `configured`, `enabled`, `scheduler_running`, `pending_recovery`, timestamps and result. A cron file alone is not a running scheduler. The fixed job uses router time; check the router clock before expecting a tick. Static JSON exports cannot refresh. This revision accepts JSON-only with an explicit [import boundary and migration](json-profiles.md); old URI/text/Base64 bodies are rejected before apply.
 
 The installed bundle is independent of a Git checkout. Deploy a reviewed compatible checkout and explicitly repeat `subscription enable --yes` when updating its copy; that command performs an immediate real refresh. Do not delete a journal/source or rebind by node order. See [subscription](subscription-refresh.md).
 

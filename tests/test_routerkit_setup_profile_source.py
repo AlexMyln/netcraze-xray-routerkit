@@ -75,38 +75,15 @@ def owned_popen_from_run_mock(command, **kwargs):
     return MockOwnedProcess(result)
 
 
-def synthetic_link(label="Synthetic", key_character="A", short_id="00"):
-    scheme = "vl" + "ess"
-    user_id = str(uuid.UUID(int=12345))
-    query = "&".join(
-        [
-            "security=reality",
-            "type=tcp",
-            "fp=chrome",
-            ("pb" + "k") + "=" + key_character * 43,
-            ("si" + "d") + "=" + short_id,
-            "sni=example.net",
-            "flow=xtls-rprx-vision",
-        ]
-    )
-    return f"{scheme}://{user_id}@example.net:443?{query}#{label}"
+def synthetic_json(label="Synthetic", key_character="A", short_id="00"):
+    from tests.json_sources import outbound
+    return json.dumps(outbound(tag=label, user_id=str(uuid.UUID(int=12345)),
+                               key_character=key_character, short_id=short_id))
 
 
-def profiles_document(link=None):
-    return {
-        "profiles": [
-            {
-                "name": "primary",
-                "port": 1082,
-                "vless": link or synthetic_link(),
-                "select": {
-                    "index": 0,
-                    "require_security": "reality",
-                    "require_network": "tcp",
-                },
-            }
-        ]
-    }
+def profiles_document(text=None):
+    return {"schema": "routerkit.profiles.v2", "profiles": [
+        {"name": "primary", "port": 1082, "outbound": json.loads(text or synthetic_json())}]}
 
 
 def private_file(path, text):
@@ -182,12 +159,10 @@ class SetupArgumentModeTests(unittest.TestCase):
                 cli.validate_setup_args(args)
                 self.assertEqual(cli.setup_profile_mode(args), "reuse")
 
-    def test_legacy_and_deprecated_alias_select_legacy(self):
+    def test_legacy_and_deprecated_alias_reject_before_input(self):
         for option in ("--legacy-wizard", "--force-wizard"):
-            with self.subTest(option=option):
-                args = cli.parse_args(["setup", option])
-                cli.validate_setup_args(args)
-                self.assertEqual(cli.setup_profile_mode(args), "legacy")
+            with self.subTest(option=option), self.assertRaises(cli.RouterkitCliError):
+                cli.validate_setup_args(cli.parse_args(["setup", option]))
 
     def test_mode_conflicts_are_rejected(self):
         forms = (
@@ -499,25 +474,13 @@ class SetupPrivateWorkspaceTests(unittest.TestCase):
                             self.assertEqual(cli.run_setup(args, ROOT), expected)
                 self.assertEqual(len(run.call_args_list), 2)
 
-    def test_legacy_wizard_uses_private_cwd_and_no_generator_prompt(self):
-        with tempfile.TemporaryDirectory() as directory:
-            workspace = workspace_under(Path(directory))
-            step = cli.build_legacy_wizard_step(ROOT, workspace)
-            self.assertEqual(step.cwd, workspace.directory)
-            self.assertIn("--no-generator-prompt", step.command)
-            self.assertEqual(step.command[step.command.index("--profiles") + 1], "profiles.json")
-            self.assertNotIn(str(workspace.directory), step.command)
-            workspace.cleanup()
-
-    def test_legacy_wizard_failure_cleans_workspace_and_stops_generator(self):
-        with tempfile.TemporaryDirectory() as directory:
-            workspace = workspace_under(Path(directory))
-            args = cli.parse_args(["setup", "--legacy-wizard"])
-            with mock.patch.object(cli, "create_setup_workspace", return_value=workspace):
-                with mock.patch.object(cli.subprocess, "run", return_value=completed(43)) as run:
-                    self.assertEqual(cli.run_setup(args, ROOT), 43)
-            self.assertEqual(len(run.call_args_list), 1)
-            self.assertFalse(workspace.directory.exists())
+    def test_legacy_wizard_rejection_performs_no_workspace_or_subprocess(self):
+        with mock.patch.object(cli, "create_setup_workspace") as create, \
+                mock.patch.object(cli.subprocess, "run") as run:
+            with self.assertRaises(cli.RouterkitCliError):
+                cli.run_setup(cli.parse_args(["setup", "--legacy-wizard"]), ROOT)
+        create.assert_not_called()
+        run.assert_not_called()
 
 
 class SetupDryRunTests(unittest.TestCase):
@@ -535,7 +498,6 @@ class SetupDryRunTests(unittest.TestCase):
             ["--source-env", markers[0]],
             ["--source-file", markers[1]],
             ["--reuse-profiles", markers[2]],
-            ["--legacy-wizard"],
         )
         for form in forms:
             with self.subTest(form=form):
@@ -564,7 +526,6 @@ class SetupDryRunTests(unittest.TestCase):
         expected = (
             (["setup", "--dry-run"], "acquire profile source"),
             (["setup", "--reuse-profiles", "/private/input", "--dry-run"], "securely copy explicit private profiles file"),
-            (["setup", "--legacy-wizard", "--dry-run"], "run legacy profiles wizard"),
         )
         for argv, marker in expected:
             with self.subTest(argv=argv):
@@ -768,7 +729,6 @@ class SetupExecutionOrderTests(unittest.TestCase):
             cli.parse_args(["setup", "--source-file", "/private/source"]),
             cli.parse_args(["setup"]),
             cli.parse_args(["setup", "--reuse-profiles", "/private/profiles"]),
-            cli.parse_args(["setup", "--legacy-wizard"]),
         )
         for args in cases:
             with self.subTest(args=args):
@@ -790,7 +750,7 @@ class SetupOfflineIntegrationTests(unittest.TestCase):
     def test_protected_source_runs_generation_and_plan_without_persistent_profiles(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = private_file(root / "source.txt", synthetic_link())
+            source = private_file(root / "source.txt", synthetic_json())
             generated = root / "generated"
             workspace_path = root / "private-workspace"
 
@@ -819,7 +779,7 @@ class SetupOfflineIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             generated = root / "generated"
-            payload = "\n".join((synthetic_link("One", "A", "00"), synthetic_link("Two", "B", "11")))
+            payload = "[" + synthetic_json("One", "A", "00") + "," + synthetic_json("Two", "B", "11") + "]"
             args = cli.parse_args(
                 ["setup", "--source-env", "ROUTERKIT_TEST_SOURCE", "--primary-index", "1", "--fallback-index", "2", "--generated", str(generated)]
             )

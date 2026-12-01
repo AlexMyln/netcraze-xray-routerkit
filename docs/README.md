@@ -20,6 +20,8 @@ These operational guides describe the current repository behavior. Commands that
 | Work as an external agent | [Agent contract](../AGENTS.md) |
 | See planned work | [Roadmap](roadmap.md) |
 
+- [JSON input and installed migration](json-profiles.md).
+
 ## Detailed design
 
 - [Bootstrap transaction](architecture/bootstrap-execution-model.md) and [artifact pin](xray-artifact-pin.md).

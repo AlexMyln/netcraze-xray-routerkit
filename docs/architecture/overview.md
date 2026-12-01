@@ -7,7 +7,7 @@ This page describes the repository after the subscription/runtime/install fixes.
 ## Data and execution paths
 
 ```text
-protected VLESS/HTTPS source
+protected JSON/HTTPS source
   -> profile-source resolver/parser and explicit selection
   -> private generator input
   -> 03_inbounds.json + 04_outbounds.json + 05_routing.json
@@ -17,7 +17,7 @@ protected VLESS/HTTPS source
 
 127.0.0.1 SOCKS -> native Proxy -> native policy -> selected registered client
 
-protected recurring HTTPS source + exact node-name bindings
+protected recurring HTTPS source + exact JSON identity bindings
   -> on-router cron worker -> staged outbound update -> runtime/HTTPS checks
 ```
 
@@ -36,7 +36,7 @@ The generated owner-only `routerkit.local-endpoints.v1` manifest exposes only Ro
 
 ## Profile and JSON boundary
 
-Current input is VLESS Reality over TCP (`raw` is normalized to TCP), with empty flow or `xtls-rprx-vision`. The parser supports direct links, text/Base64 subscriptions and links inside JSON strings. An arbitrary full Xray JSON config, XHTTP settings or a flat VLESS settings object is not an import format for this revision. Generator output uses the existing `vnext` shape.
+Current input is JSON-only: independent VLESS outbounds, bounded Xray configs or arrays of either. Legacy `vnext` and flat settings are accepted together. Supported JSON settings/streamSettings are preserved, including TCP/`raw`, TLS/Reality and XHTTP. Source inbounds, routing, DNS and unsupported proxy/file dependencies are rejected explicitly. RouterKit owns local listeners/rules/bindings. See [exact boundary and installed migration](../json-profiles.md). URI/text/Base64 and the legacy wizard are removed.
 
 There are one to three code-owned local slots. The common runtime parser rejects invalid/duplicate slots, unsupported ports and non-`127.0.0.1` SOCKS bindings. Core, autostart, healthcheck and the copied subscription bundle use the shared FD ownership scanner: up to 4096 entries, fail closed above the bound or on unreadable ownership evidence. No CLI monkeypatch is required.
 

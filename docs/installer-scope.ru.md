@@ -34,4 +34,4 @@ Setup не форматирует накопитель, не активируе�
 
 RouterKit не заменяет native mechanism прозрачными firewall rules или неявными browser clicks. Web UI instructions — явный выбор человека, а не автоматический fallback агента. Изменение Default и назначения целого segment требуют явного scope.
 
-Общий updater RouterKit/Xray, JSON-only import/migration и панель остаются [планом](roadmap.ru.md). Границы отката binary, configs, subscription и autostart раздельные. Packages могут остаться; поздняя ошибка healthcheck не отменяет установленный candidate. См. [архитектуру](architecture/overview.ru.md) и [восстановление](restore.ru.md).
+Общий updater RouterKit/Xray и панель остаются [планом](roadmap.ru.md). JSON-only ввод и [миграция установленного JSON](json-profiles.ru.md) реализованы с ограниченной границей импорта. Границы отката binary, configs, subscription и autostart раздельные. Packages могут остаться; поздняя ошибка healthcheck не отменяет установленный candidate. См. [архитектуру](architecture/overview.ru.md) и [восстановление](restore.ru.md).

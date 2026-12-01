@@ -12,8 +12,8 @@ RouterKit устанавливает и обслуживает клиентск�
 | Область | Реализованный контракт |
 |---|---|
 | Платформа | Linux `aarch64`/`arm64`, предназначенный внешний EXT4-накопитель под literal `/opt`, доверенный Entware `opkg` |
-| Артефакт Xray | Repository pin **v26.3.27**, точные SHA-256 архива и semantic version; см. [manifest](manifests/xray-artifacts.json) |
-| Входные профили | VLESS Reality через TCP/`raw`: отдельные ссылки, текстовые/Base64-подписки либо ссылки внутри JSON-строк |
+| Артефакт Xray | Repository pin **v26.11.9**, точные SHA-256 архива и semantic version; см. [manifest](manifests/xray-artifacts.json) |
+| Входные профили | JSON-only VLESS outbounds/config subscriptions; `vnext` и flat settings; TCP/`raw` и XHTTP, TLS/Reality |
 | Результат генерации | Приватные JSON-фрагменты Xray и owner-only manifest локальных endpoint, содержимое которого не включает секреты |
 | Профили | Один primary и до двух fallback на `127.0.0.1:1082–1084` |
 | Обновление подписки | Отдельно включаемый HTTPS worker на роутере каждые два часа, с точными привязками по именам узлов |
@@ -21,7 +21,7 @@ RouterKit устанавливает и обслуживает клиентск�
 | Клиентский маршрут | Штатный Proxy → штатная policy → явно выбранный зарегистрированный клиент; одного SOCKS недостаточно |
 | Обновления | Раздельные операции с исходниками, binary, конфигами и worker; общего updater RouterKit и панели пока нет |
 
-Результирующие конфиги уже используют JSON. **Импорт полноценного Xray JSON с `outbounds` не реализован.** Нынешний parser извлекает VLESS-ссылки из JSON-строк. JSON-only ввод с одновременной поддержкой старого `vnext` и плоских VLESS settings — [следующий запланированный этап](docs/roadmap.ru.md), а не возможность этой версии.
+[JSON-ввод и миграция](docs/json-profiles.ru.md) определяет full-config boundary, точные identity и экспорт установленного JSON за один переход. URI/text/Base64 и старый wizard удалены. Неподдерживаемые DNS/routing/proxy/file dependencies дают отказ; slots, loopback listeners и native bindings остаются под управлением RouterKit.
 
 ## Выберите сценарий
 

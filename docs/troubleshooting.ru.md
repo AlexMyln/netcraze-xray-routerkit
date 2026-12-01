@@ -47,7 +47,7 @@ Test может записать секретный helper output локальн
 
 ## Подписка не обновилась
 
-Проверьте `configured`, `enabled`, `scheduler_running`, `pending_recovery`, timestamps и result. Cron file не равен работающему scheduler. Fixed job использует время роутера; перед ожиданием tick проверьте его часы. Статический VLESS export обновляться не может, а полный Xray JSON input пока не поддержан.
+Проверьте `configured`, `enabled`, `scheduler_running`, `pending_recovery`, timestamps и result. Cron file не равен работающему scheduler. Fixed job использует время роутера; перед ожиданием tick проверьте его часы. Статический JSON export обновляться не может. Эта ревизия принимает JSON-only с явной [границей импорта и миграцией](json-profiles.ru.md); старый URI/text/Base64 payload отклоняется до apply.
 
 Installed bundle независим от Git checkout. Для его обновления доставьте проверенный совместимый checkout и явно повторите `subscription enable --yes`; команда выполняет немедленный настоящий refresh. Не удаляйте journal/source и не перепривязывайте по порядку узлов. См. [подписку](subscription-refresh.ru.md).
 

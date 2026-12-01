@@ -34,7 +34,7 @@ python3 scripts/routerkit.py setup --apply --bootstrap-apply --enable-autostart
 
 Не указывайте `--bootstrap-apply`, если binary preparation не нужна. Pin задаётся repository manifest, а не непроверенной загрузкой upstream «latest». Сохраняются gates architecture, trusted `opkg`, HTTPS/TLS/destination, archive SHA-256, точного semantic release, safe extraction и binary rollback. Официальный version banner/build metadata допустим только при точном semantic release.
 
-Альтернатива — protected source file или **имя** выделенной переменной `ROUTERKIT_*`. Значение subscription/VLESS нельзя помещать в argv, чат, Git или отчёт. Текущий input — VLESS Reality/TCP; ссылки внутри JSON поддержаны, полный Xray JSON import пока нет. Для HTML landing page провайдера используйте защищённое subscription action, затем передайте настоящий source в RouterKit resolver.
+Альтернатива — protected source file или **имя** выделенной переменной `ROUTERKIT_*`. Значение subscription/VLESS нельзя помещать в argv, чат, Git или отчёт. Текущий input — [JSON-only VLESS outbounds/config subscriptions](json-profiles.ru.md), vnext/flat и поддерживаемые TCP/raw/XHTTP settings; прежний URI/text/Base64 payload отклоняется. Для HTML landing page провайдера используйте защищённое subscription action, затем передайте настоящий source в RouterKit resolver.
 
 [Guided flow](guided-installer.ru.md) приватно генерирует, выполняет strict plan и подтверждение apply. Затем идут явный bootstrap при необходимости, preflight/backup, проверка полного candidate с direct overrides, install, start/restart Xray, проверка owned loopback listeners, healthcheck и autostart enable. Отдельный manual first start не нужен. Сохраните выведенные private backup/checkpoint paths; содержимое нельзя публиковать.
 
@@ -50,7 +50,7 @@ python3 scripts/routerkit.py subscription enable --yes
 python3 scripts/routerkit.py subscription status
 ```
 
-Это отдельно от setup и Xray autostart. Configure сохраняет точные source-name bindings; enable проверяет настоящее немедленное обновление до установки worker и двухчасового расписания. Статический VLESS export обновляться не может. См. [инструкцию подписки](subscription-refresh.ru.md).
+Это отдельно от setup и Xray autostart. Configure сохраняет точные source-name bindings; enable проверяет настоящее немедленное обновление до установки worker и двухчасового расписания. Статический JSON export обновляться не может. См. [инструкцию подписки](subscription-refresh.ru.md).
 
 ## 6. Доказать разрешённый reboot
 

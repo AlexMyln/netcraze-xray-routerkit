@@ -30,18 +30,17 @@ python3 scripts/routerkit.py setup --source-env ROUTERKIT_PROFILE_SOURCE --prima
 
 Выберите одну команду, не все три. По умолчанию ввод скрытый. Файл должен быть regular, owner-only, без symlink/hardlink. Setup принимает только имя выделенной переменной `ROUTERKIT_*`; заполните её защищённым способом, не записывая секрет прямо в shell history. Её значение удаляется из environment последующих setup children.
 
-Текущий ввод — VLESS Reality/TCP (`raw` нормализуется в TCP), текстовые/Base64-подписки либо VLESS-ссылки в JSON-строках. Это не импорт полного Xray JSON. Ограниченный HTTPS resolver проверяет TLS, destination/SSRF policy и redirects; HTML/JavaScript не выполняется. Для допустимой landing page может понадобиться защищённый subscription acquisition flow из [AGENTS.md](../AGENTS.md), после чего настоящий source снова проходит RouterKit validation.
+Текущий ввод — [JSON-only VLESS outbounds/config subscriptions](json-profiles.ru.md), обе формы vnext/flat, TCP/raw и XHTTP, TLS/Reality. URI/text/Base64 отклоняются. Ограниченный HTTPS resolver проверяет TLS, destination/SSRF policy и redirects; HTML/JavaScript не выполняется. Для допустимой landing page может понадобиться защищённый subscription acquisition flow из [AGENTS.md](../AGENTS.md), после чего настоящий source снова проходит RouterKit validation.
 
 Выберите primary и до двух fallback. Code-owned slots используют loopback ports 1082–1084. Setup создаёт private workspace, скрывает generator output, удаляет временные выбранные profiles после generation и выполняет strict plan. Generated fragments и endpoint manifest остаются в приватном generated directory. Configs равнозначны credentials: не прикладывайте их к issue.
 
-Сохраняются явные advanced compatibility modes:
+Сохраняется явный reuse приватного profiles input:
 
 ```sh
 python3 scripts/routerkit.py setup --reuse-profiles /protected/path/profiles.json
-python3 scripts/routerkit.py setup --legacy-wizard
 ```
 
-Reuse проверяет/копирует input приватно, не изменяя оригинал. `--profiles` и `--force-wizard` — deprecated aliases. Старый `./profiles.json` никогда не подхватывается молча. Legacy wizard и VLESS formats остаются compatibility paths до реального внедрения запланированного JSON-only.
+Reuse проверяет/копирует input приватно, не изменяя оригинал. `--profiles` — deprecated reuse alias. Нужна schema `routerkit.profiles.v2`; старый `./profiles.json` не подхватывается молча. Legacy wizard/force-wizard и URI formats отклоняются. См. [миграцию установленного JSON](json-profiles.ru.md).
 
 ## Apply на целевом роутере
 

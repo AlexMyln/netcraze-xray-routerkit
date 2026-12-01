@@ -34,4 +34,4 @@ Setup does not format storage, activate Entware, install firmware/components, cr
 
 RouterKit never substitutes transparent firewall rules or silent browser clicks for the native mechanism. Web UI instructions are an explicit human choice, not automatic agent fallback. Default changes and whole-segment assignments need explicit scope.
 
-A unified RouterKit/Xray updater, JSON-only import/migration and panel remain [planned work](roadmap.md). Current binary, config, subscription and autostart rollback boundaries are separate. Package additions may remain; later healthcheck failure does not undo an installed candidate. See [architecture](architecture/overview.md) and [recovery](restore.md).
+A unified RouterKit/Xray updater and panel remain [planned work](roadmap.md). JSON-only input and [installed JSON migration](json-profiles.md) are implemented with a bounded import contract. Current binary, config, subscription and autostart rollback boundaries are separate. Package additions may remain; later healthcheck failure does not undo an installed candidate. See [architecture](architecture/overview.md) and [recovery](restore.md).
