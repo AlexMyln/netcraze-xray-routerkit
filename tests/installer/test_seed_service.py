@@ -123,7 +123,7 @@ class SeedTLSTests(unittest.TestCase):
                 if authorized:
                     headers["Authorization"] = "Bearer " + token
                 headers.update(extra or {})
-                client = http.client.HTTPSConnection("localhost", actual[0].server_port, context=context, timeout=5)
+                client = http.client.HTTPSConnection("127.0.0.1", actual[0].server_port, context=context, timeout=5)
                 client.request(method, path, body=body, headers=headers)
                 response = client.getresponse()
                 result = response.status, json.loads(response.read())

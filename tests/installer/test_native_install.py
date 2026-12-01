@@ -5,6 +5,7 @@ from email.parser import BytesParser
 from email.policy import default
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import ipaddress
 from pathlib import Path
 import ssl
 import socket
@@ -66,7 +67,8 @@ class NativeInstallTests(unittest.TestCase):
         cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject).public_key(key.public_key())
             .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(minutes=1))
             .not_valid_after(now + datetime.timedelta(hours=1))
-            .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"),
+                x509.IPAddress(ipaddress.IPv4Address("127.0.0.1"))]), critical=False)
             .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True).sign(key, hashes.SHA256()))
         cert_path, key_path = root / "test.crt", root / "test.key"
         cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
@@ -140,7 +142,7 @@ class NativeInstallTests(unittest.TestCase):
         self.addCleanup(self.close)
         # Only test address injection. No loopback/test option in the public app.
         self.channel = Native.__new__(Native)
-        self.channel.scheme, self.channel.host, self.channel.port = "https", "localhost", self.server.server_port
+        self.channel.scheme, self.channel.host, self.channel.port = "https", "127.0.0.1", self.server.server_port
         self.channel.context = ssl.create_default_context(cafile=str(cert_path))
         self.channel.cookie, self.channel.authenticated = "test=session", True
         self.seed = VerifiedSeed({"acceptance": []}, b"synthetic seed payload")
