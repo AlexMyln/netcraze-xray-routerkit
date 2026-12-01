@@ -12,6 +12,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import routerkit_seed as seed
 
 
+def source_commit(root=ROOT):
+    """A seed must not claim HEAD provenance for uncommitted tracked input."""
+    status = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    seed.need(status.returncode == 0, "COMMITTED_SOURCE_REQUIRED")
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+
+
 def public_runtime():
     import routerkit_package_schema as package_schema
     names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
@@ -27,6 +35,7 @@ def main():
     parser.add_argument("--runtime-capsule", type=Path, help="Separately provisioned standard signed package; no authority is created")
     args = parser.parse_args()
     os.umask(0o077)
+    commit = source_commit()
     args.cache.mkdir(parents=True, exist_ok=True, mode=0o700)
     args.output.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock_data = (ROOT / "manifests/entware-seed.json").read_bytes()
@@ -39,10 +48,9 @@ def main():
                 f.write(data)
         return record["sha256"], data
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        data = dict(pool.map(obtain, [lock["installer"], *lock["packages"]]))
+        data = dict(pool.map(obtain, seed.artifact_records(lock)))
     scripts = {p.name: p.read_bytes() for p in (ROOT / "desktop/seed").iterdir() if p.is_file()}
     public = public_runtime()
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip()
     capsule = None
     if args.runtime_capsule:
         import routerkit_package as package
@@ -53,6 +61,7 @@ def main():
         seed.checked((args.runtime_capsule / "routerkit.tar").read_bytes(), metadata["package"])
         capsule = {n: (args.runtime_capsule / n).read_bytes() for n in ("release.json", "release.sig", "routerkit.tar", "trust.json")}
     result = seed.build(lock, data, scripts, public, capsule, commit)
+    seed.need(source_commit() == commit, "BUILD_SOURCE_CHANGED")
     (args.output / "seed.tar.gz").write_bytes(result)
     # Facts only: this candidate cannot authorize real delivery/formatting.
     report = {"schema": "routerkit.seed-build.v1", "production_provisioned": False,

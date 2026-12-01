@@ -40,6 +40,11 @@ must not infer support from build/version prefixes.
 
 ## Portable builds
 
+Maintainer GUI/seed builds require committed tracked source and recheck its
+identity before publishing output. Unstaged or staged changes return
+`COMMITTED_SOURCE_REQUIRED`; untracked operator files remain excluded. This
+keeps the recorded `source_commit` tied to the reviewed Git state.
+
 CI builds independently on Windows Server 2022 x64 and Ubuntu 22.04 x64 with
 CPython 3.12, pinned PySide6 Essentials 6.8.3 and PyInstaller 6.12.0. The target
 desktop systems are Windows 10/11 x64 and glibc Linux x64 (Ubuntu 22.04 or later,

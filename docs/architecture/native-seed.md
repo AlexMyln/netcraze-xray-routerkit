@@ -95,6 +95,19 @@ included. Offline opkg receives the complete local closure with a feed-free
 configuration. Cron enrollment is still owned by the existing explicit opt-in
 subscription path; this seed does not configure a schedule.
 
+The pinned cron service unconditionally sources `/opt/etc/init.d/rc.func`.
+The lock therefore also pins `opt-ndmsv2_1.0-17_aarch64-3.10_kn.ipk` as a
+provenance-only source: only the hash/mode-bound `rc.func` is extracted. Its
+accounts, boot scripts, profile and lifecycle hooks are not installed. The raw
+source IPK is retained outside the install-package glob for exact offline
+reconstruction. Five pinned initial BusyBox applet links (`pidof`, `expr`,
+`sleep`, `logger`, `killall`) and a feed-free default `/opt/etc/opkg.conf`
+complete these service dependencies. `/opt/lib/functions.sh` is intentionally
+absent: the actual locked package hooks guard that optional import with an
+immediate successful exit. No new vendor lifecycle helper starts services.
+Build, offline reconstruction and GUI verification before USB confirmation use
+the same closure check, including the source IPK and exact extracted helper.
+
 The seed hook detaches with the provided BusyBox primitive and a PID file. The
 job proves root/Linux/arm64, one literal USB EXT4 `/opt` and the confirmed volume
 UUID before package work. Its durable claim prohibits another install after an
@@ -145,6 +158,12 @@ hardware eligibility alone are synthetic; the test authority is temporary and
 its acceptance cannot pass the production verifier. Legacy tests remain separate.
 Linux CI additionally builds the real locked dependency candidate and executes
 ARM64 Python/SSL, OpenSSL, curl, opkg and the detach primitive under QEMU userspace.
+Real-closure regressions remove required service files/links/provenance and
+exercise both pre-confirmation and reconstruction rejection. A shell harness
+uses the pinned `S10cron`/`rc.func` logic with only the source path relocated;
+stub commands model start/status/repeated-start/stop in a private directory.
+QEMU also probes the five actual BusyBox applets; signalling/syslog applets use
+help-only invocations. No cron daemon or host `/opt` is used by these checks.
 The ARM64 check does **not** run the target install hook, format/mount USB, emulate
 NDM, prove package postinst execution, or supply hardware acceptance. No unsigned
 Entware seed binary is published as an artifact.
@@ -153,4 +172,4 @@ Still required: accepted exact native identity/network/boot/media behavior,
 a separately provisioned
 seed/runtime trust delivery, and a canary hardware run. Source paths and typed
 fixtures are useful reviewable implementation; all of these gates remain closed
-in the public app. Roadmap item 7, merge and production release are untouched.
+in the public app. Production release and roadmap item 7 remain outside this preview.

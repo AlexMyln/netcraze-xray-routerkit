@@ -53,7 +53,7 @@ def load_bundle(directory=None, *, release_root=None, expected_authority=None):
 
 def validate_payload(seed, config, public):
     """Before confirmation/format: complete seed closure and standard runtime owner."""
-    from routerkit_seed import members, ipk, checked, BOOTSTRAP_PATHS
+    from routerkit_seed import members, validate_closure, checked, BOOTSTRAP_PATHS
     import routerkit_package_schema as package
     from cryptography.hazmat.primitives.serialization import load_der_public_key
     from cryptography.exceptions import InvalidSignature
@@ -75,10 +75,7 @@ def validate_payload(seed, config, public):
         require(kind == 'file' and data[:4] == b'\x7fELF' and data[18:20] == b'\xb7\x00'
                 and mode & 0o111 and not mode & 0o022, 'INSTALL_SEED_BOOTSTRAP_INVALID')
     lock = load(files["etc/routerkit-seed/lock.json"][1])
-    for record in lock["packages"]:
-        name = "lib/routerkit-seed/packages/" + record["filename"]
-        require(name in files, "INSTALL_SEED_INCOMPLETE")
-        ipk(files[name][1], record)
+    validate_closure(lock, files)
     base = "etc/routerkit-seed/capsule/"
     require(all(base + n in files for n in ("trust.json", "release.json", "release.sig", "routerkit.tar")), "INSTALL_RUNTIME_CAPSULE_REQUIRED")
     try:

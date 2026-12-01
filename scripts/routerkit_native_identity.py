@@ -3,7 +3,7 @@ import hashlib
 import re
 import shlex
 
-from routerkit_devices import normalize_trusted_device_mac
+from routerkit_devices import normalize_trusted_device_mac, DeviceDiscoveryError
 
 
 class NativeIdentityError(ValueError):
@@ -23,7 +23,7 @@ def registered(raw):
             label = words[2]
             if not label or len(label) > 128 or any(ord(c) < 32 for c in label) or mac in result:
                 raise ValueError
-        except ValueError:
+        except (ValueError, DeviceDiscoveryError):
             raise NativeIdentityError('REGISTERED_INVENTORY_UNPROVEN') from None
         result[mac] = label
         if len(result) > 256:

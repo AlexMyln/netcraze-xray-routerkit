@@ -59,6 +59,24 @@ class LockTests(unittest.TestCase):
         with self.assertRaises(s.SeedError):
             s.members(s.archive(files))
 
+    def test_service_support_is_pinned_source_only_with_bounded_identity(self):
+        support = self.lock['service_support']
+        self.assertEqual(s.artifact_records(self.lock)[-1], support['package'])
+        self.assertNotIn(support['package'], self.lock['packages'])
+        for version in (None, 7, '', 'v' * 81, '../1', '1/../../escape', '1\\escape'):
+            value = copy.deepcopy(self.lock)
+            value['service_support']['package']['version'] = version
+            with self.subTest(version=version), self.assertRaises(s.SeedError):
+                s.lock_validate(value)
+        for change in (lambda v: v.pop('service_support'),
+                       lambda v: v['service_support']['files'].update({'etc/init.d/rc.unslung': {}}),
+                       lambda v: v['service_support']['package'].update(filename='../support.ipk'),
+                       lambda v: v['service_support']['package'].update(url='http://bin.entware.net/support.ipk')):
+            value = copy.deepcopy(self.lock)
+            change(value)
+            with self.assertRaises(s.SeedError):
+                s.lock_validate(value)
+
     def test_target_scripts_are_guarded_detached_and_offline(self):
         start = (ROOT / "desktop/seed/start").read_text()
         install = (ROOT / "desktop/seed/install.sh").read_text()

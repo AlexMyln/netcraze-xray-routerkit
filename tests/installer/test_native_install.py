@@ -175,6 +175,22 @@ class NativeInstallTests(unittest.TestCase):
         self.assertIn(("POST", {"system": {"configuration": {"save": {}}}}), self.events)
         self.assertEqual(self.events[-1], ("GET", "/rci/show/sc/opkg"))
 
+    def test_unselected_disabled_opkg_stays_valid_through_activation(self):
+        self.opkg = {"disk": {"disk": "", "no": True}}
+        self.format()
+        self.api.upload_seed("b" * 32, TARGET, "a" * 32)
+        self.assertTrue(self.api.activate("c" * 32, TARGET, "a" * 32, "b" * 32)["configured"])
+
+    def test_unconfigured_opkg_does_not_ignore_existing_or_unknown_fields(self):
+        for value in ({"disk": {"disk": "", "no": 1}},
+                      {"disk": {"disk": "", "no": True}, "initrc": {"path": "/opt/existing"}},
+                      {"disk": {"disk": "other:/"}}, {"unknown": True}):
+            with self.subTest(value=value):
+                self.opkg = value
+                with self.assertRaisesRegex(InstallError, "EXISTING_INSTALLATION_HANDOFF"):
+                    self.format()
+        self.assertFalse(any(isinstance(v, dict) and "media" in v for _, v in self.events))
+
     def test_disconnect_fresh_process_status_does_not_duplicate_format(self):
         self.disconnect = True
         with self.assertRaisesRegex(InstallError, "NATIVE_CONNECTION_FAILED"):

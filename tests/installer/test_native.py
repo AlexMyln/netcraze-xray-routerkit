@@ -8,6 +8,16 @@ import unittest
 from .synthetic import USER, SECRET
 from routerkit_installer.errors import InstallError
 from routerkit_installer.native import Native, address, auth_response
+from routerkit_native_identity import registered, NativeIdentityError
+
+
+class RegisteredIdentityTests(unittest.TestCase):
+    def test_invalid_client_identity_returns_the_fixed_inventory_gate(self):
+        for mac in ("invalid", "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "01:00:00:00:00:62"):
+            with self.subTest(mac=mac), self.assertRaisesRegex(NativeIdentityError, "REGISTERED_INVENTORY_UNPROVEN"):
+                registered('known host "Fixture Device" ' + mac)
+        self.assertEqual(registered('known host "Fixture Device" 02:00:00:00:00:62'),
+                         {"02:00:00:00:00:62": "Fixture Device"})
 
 
 class NativeTests(unittest.TestCase):

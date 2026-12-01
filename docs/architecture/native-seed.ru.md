@@ -83,6 +83,18 @@ uptime, catalog и полными network reads; после seed — boot id, US
 offline opkg с локальной closure, без update/сетевого resolver. Cron schedule
 не создаётся; recurring subscription остаётся явным opt-in существующего owner.
 
+Закреплённый `S10cron` безусловно читает `/opt/etc/init.d/rc.func`. Поэтому lock
+также закрепляет `opt-ndmsv2_1.0-17_aarch64-3.10_kn.ipk` только как provenance
+source: извлекается лишь `rc.func` с точными hash/mode. Accounts, boot scripts,
+profile и lifecycle hooks этого IPK не устанавливаются. Исходный IPK сохраняется
+вне install-package glob для точной offline reconstruction. Пять symlink applets
+из начального pinned BusyBox (`pidof`, `expr`, `sleep`, `logger`, `killall`) и
+feed-free `/opt/etc/opkg.conf` дополняют зависимости сервиса. `functions.sh`
+не добавлен: реальные locked package hooks проверяют его наличие и при отсутствии
+сразу успешно завершаются. Новый vendor lifecycle helper не запускает сервисы.
+Build, offline reconstruction и GUI до подтверждения USB используют одну проверку
+closure, включая source IPK и точное совпадение извлечённого helper.
+
 Hook отсоединяет job через BusyBox/PID file, освобождая очередь NDM. До пакетов
 проверяются root/Linux/arm64, буквальный USB EXT4 `/opt` и подтверждённый UUID.
 Durable claim запрещает повтор после неизвестного результата. После Python
@@ -128,9 +140,15 @@ Kernel/NDM/USB/Xray effects и hardware eligibility остаются synthetic; 
 test authority не проходит production acceptance. Старые tests сохранены отдельно.
 Linux CI дополнительно собирает реальную pinned closure и запускает ARM64
 Python/SSL, OpenSSL, curl, opkg и detach primitive через QEMU userspace.
+Regression на реальной closure удаляет обязательные files/links/provenance и
+проверяет отказ pre-confirmation и reconstruction. Shell harness исполняет логику
+закреплённых `S10cron`/`rc.func`, меняя только путь source; stub commands моделируют
+start/status/repeated-start/stop в private directory. QEMU дополнительно проверяет
+пять настоящих BusyBox applets; signalling/syslog applets вызываются только с help.
+Cron daemon и `/opt` хоста в этих проверках не используются.
 Это не запуск install hook, не проверка package postinst, USB/mount/NDM/reboot и
 не аппаратная приёмка. Unsigned Entware seed binary не публикуется в artifacts.
 
 Открыты exact native identity/network/boot/media acceptance, отдельная provisioning цепочка доверия
 seed/runtime и canary на оборудовании. Исходники/fixtures пригодны для ревью,
-но публичный app сохраняет gates. Merge, production release и пункт 7 не запускались.
+но публичный app сохраняет gates. Production release и пункт 7 остаются вне preview.

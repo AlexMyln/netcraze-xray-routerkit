@@ -20,6 +20,8 @@ MAX_EXPANDED = 192 * 1024 * 1024
 DOMAIN = b"RouterKit offline seed v1\x00"
 BOOTSTRAP_PATHS = {name: 'etc/routerkit-seed/' + name for name in ('start', 'install.sh', 'finish.py')}
 BOOTSTRAP_PATHS.update({'ndmc': 'bin/ndmc', 'initrc': 'etc/initrc', 'S21routerkit-seed': 'etc/init.d/S21routerkit-seed'})
+SERVICE_APPLETS = ('pidof', 'expr', 'sleep', 'logger', 'killall')
+OPKG_CONF = b"dest root /\nlists_dir ext /opt/var/opkg-lists\narch all 100\narch aarch64-3.10 150\narch aarch64-3.10_kn 200\n"
 
 
 class SeedError(Exception):
@@ -95,7 +97,90 @@ def lock_validate(value):
     helper = value.get("native_helper", {})
     need(helper.get("path") == "/bin/ndmc" and helper.get("evidence") == "static-firmware-only", "SEED_NATIVE_HELPER_INVALID")
     record_validate(helper)
+    support = value.get('service_support')
+    if 'cron' in by_name:
+        need(isinstance(support, dict) and set(support) == {'package', 'files'}, 'SEED_SERVICE_SUPPORT_REQUIRED')
+        package = support['package']
+        need(isinstance(package, dict) and set(package) == set(packages[0])
+             and package['name'] == 'opt-ndmsv2' and package['architecture'] == 'aarch64-3.10_kn'
+             and isinstance(package['version'], str) and re.fullmatch(r'[A-Za-z0-9_+.~-]{1,80}', package['version'])
+             and isinstance(package['filename'], str) and re.fullmatch(r'[A-Za-z0-9_+.~-]+\.ipk', package['filename'])
+             and package['filename'] == 'opt-ndmsv2_' + package['version'] + '_aarch64-3.10_kn.ipk'
+             and package['url'] == 'https://bin.entware.net/aarch64-k3.10/keenetic/' + package['filename']
+             and isinstance(package['depends'], list) and isinstance(package['provides'], list), 'SEED_SERVICE_SUPPORT_INVALID')
+        record_validate(package)
+        files = support['files']
+        need(isinstance(files, dict) and set(files) == {'etc/init.d/rc.func'}, 'SEED_SERVICE_SUPPORT_INVALID')
+        entry = files['etc/init.d/rc.func']
+        need(isinstance(entry, dict) and set(entry) == {'source', 'sha256', 'size', 'mode'}
+             and entry['source'] == 'opt/etc/init.d/rc.func' and entry['mode'] == 0o644, 'SEED_SERVICE_SUPPORT_INVALID')
+        record_validate(entry)
+    else:
+        need(support is None, 'SEED_SERVICE_SUPPORT_INVALID')
     return value
+
+
+def artifact_records(lock):
+    """Install closure plus separately pinned, never-installed support source."""
+    lock_validate(lock)
+    return [lock['installer'], *lock['packages'], *([lock['service_support']['package']] if 'service_support' in lock else [])]
+
+
+def support_files(lock, data):
+    support = lock['service_support']
+    extracted = ipk(data, support['package'])
+    result = {}
+    for destination, record in support['files'].items():
+        entry = extracted.get(record['source'])
+        need(entry is not None and entry[0] == 'file' and entry[3] == record['mode'], 'SEED_SERVICE_SUPPORT_INVALID')
+        checked(entry[1], record)
+        result[destination] = entry
+    return result
+
+
+def service_closure(lock, files):
+    """Verify the real pinned service's unconditional file/command dependencies."""
+    if not any(p['name'] == 'cron' for p in lock['packages']):
+        return
+    service = files.get('opt/etc/init.d/S10cron')
+    need(service is not None and service[0] == 'file' and sha(service[1]) == lock['cron_init_sha256'], 'SEED_CRON_PIN_MISMATCH')
+    sources = re.findall(rb'^\s*\.\s+(/opt/[^\s;]+)\s*$', service[1], re.M)
+    need(sources == [b'/opt/etc/init.d/rc.func'], 'SEED_SERVICE_SCHEMA_CHANGED')
+    for source in sources:
+        entry = files.get(source.decode().lstrip('/'))
+        need(entry is not None and entry[0] == 'file' and entry[1], 'SEED_SERVICE_DEPENDENCY_MISSING')
+        record = lock['service_support']['files'][source.decode()[len('/opt/'):]]
+        checked(entry[1], record)
+        need(entry[3] == record['mode'], 'SEED_SERVICE_SUPPORT_INVALID')
+    for name in SERVICE_APPLETS:
+        entry = files.get('opt/bin/' + name)
+        need(entry is not None and entry[0] == 'link' and entry[2] == 'busybox', 'SEED_SERVICE_COMMAND_MISSING')
+    need(files.get('opt/etc/opkg.conf', (None, b''))[1] == OPKG_CONF, 'SEED_OPKG_CONFIG_INVALID')
+
+
+def validate_closure(lock, files):
+    """Seed-relative entries to checked IPKs and the final /opt service view.
+
+    Shared by build, offline reconstruction and GUI pre-confirmation checks.
+    The support IPK is provenance only; its unrelated files/hooks are not merged.
+    """
+    lock_validate(lock)
+    artifacts = {}
+    installed = {'opt/' + name: entry for name, entry in files.items()}
+    for record in lock['packages']:
+        entry = files.get('lib/routerkit-seed/packages/' + record['filename'])
+        need(entry is not None and entry[0] == 'file', 'SEED_CLOSURE_INCOMPLETE')
+        installed.update(ipk(entry[1], record))
+        artifacts[record['sha256']] = entry[1]
+    if 'service_support' in lock:
+        package = lock['service_support']['package']
+        entry = files.get('lib/routerkit-seed/support/' + package['filename'])
+        need(entry is not None and entry[0] == 'file', 'SEED_SERVICE_SUPPORT_REQUIRED')
+        for name, expected in support_files(lock, entry[1]).items():
+            need(files.get(name) == expected, 'SEED_SERVICE_DEPENDENCY_MISSING')
+        artifacts[package['sha256']] = entry[1]
+    service_closure(lock, installed)
+    return artifacts
 
 
 def record_validate(p):
@@ -219,11 +304,20 @@ def build(lock, artifacts, scripts, public_runtime=None, runtime_capsule=None, s
         need(name in files and files[name][1][:4] == b"\x7fELF"
              and files[name][1][18:20] == b"\xb7\x00", "SEED_ARM64_REQUIRED")
     files["bin/sh"] = ("link", b"", "busybox", 0o777)
+    for name in SERVICE_APPLETS if 'service_support' in lock else ():
+        need(initial.get('bin/' + name, (None, b'', None))[:3] == ('link', b'', 'busybox'), 'SEED_SERVICE_COMMAND_MISSING')
+        files['bin/' + name] = ('link', b'', 'busybox', 0o777)
     # NO vendor bin/install, doinstall, HTTP opkg.conf, passwd or SSH keys.
     for p in lock["packages"]:
         data = checked(artifacts[p["sha256"]], p)
-        ipk(data, p)
         files["lib/routerkit-seed/packages/" + p["filename"]] = ("file", data, None, 0o600)
+    if 'service_support' in lock:
+        package = lock['service_support']['package']
+        data = checked(artifacts[package['sha256']], package)
+        files.update(support_files(lock, data))
+        # This IPK is provenance input only, outside the install glob. Its boot,
+        # account, profile and other payloads are never installed or extracted.
+        files['lib/routerkit-seed/support/' + package['filename']] = ('file', data, None, 0o600)
     for name in ("start", "install.sh", "finish.py"):
         files["etc/routerkit-seed/" + name] = ("file", scripts[name], None, 0o700)
     files["bin/ndmc"] = ("file", scripts["ndmc"], None, 0o700)
@@ -232,7 +326,8 @@ def build(lock, artifacts, scripts, public_runtime=None, runtime_capsule=None, s
     files["etc/routerkit-seed/lock.json"] = ("file", encode(lock), None, 0o600)
     checks = "".join(p["sha256"] + "  " + p["filename"] + "\n" for p in lock["packages"])
     files["etc/routerkit-seed/packages.sha256"] = ("file", checks.encode(), None, 0o600)
-    files["etc/routerkit-seed/opkg.conf"] = ("file", b"dest root /\nlists_dir ext /opt/var/opkg-lists\narch all 100\narch aarch64-3.10 150\narch aarch64-3.10_kn 200\n", None, 0o600)
+    files["etc/routerkit-seed/opkg.conf"] = ("file", OPKG_CONF, None, 0o600)
+    files['etc/opkg.conf'] = ('file', OPKG_CONF, None, 0o600)
     files["etc/profile"] = ("file", b"# RouterKit seed: no network or service startup\n", None, 0o600)
     if public_runtime is not None:
         need(source_commit is not None and re.fullmatch(r"[a-f0-9]{40}", source_commit), "SEED_SOURCE_PIN_REQUIRED")
@@ -247,6 +342,7 @@ def build(lock, artifacts, scripts, public_runtime=None, runtime_capsule=None, s
         for name, data in runtime_capsule.items():
             need(len(data) <= MAX_ARCHIVE, "SEED_ARCHIVE_BOUND")
             files["etc/routerkit-seed/capsule/" + name] = ("file", data, None, 0o600)
+    validate_closure(lock, files)
     result = archive(files)
     need(len(result) <= MAX_ARCHIVE, "SEED_ARCHIVE_BOUND")
     return result

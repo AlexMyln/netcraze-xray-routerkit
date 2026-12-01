@@ -998,5 +998,43 @@
     "evidence": "static-firmware-only",
     "firmware_sha256": "39b74270e3eb8d7fe17aee4a43840f5af151530a6a7d3b0cd69f3960d8f209e2"
   },
-  "cron_init_sha256": "9f5d6601f0d6d3b9a41d45442177e4682a7b62be545e512447b070182d515f23"
+  "cron_init_sha256": "9f5d6601f0d6d3b9a41d45442177e4682a7b62be545e512447b070182d515f23",
+  "service_support": {
+    "package": {
+      "name": "opt-ndmsv2",
+      "version": "1.0-17",
+      "architecture": "aarch64-3.10_kn",
+      "filename": "opt-ndmsv2_1.0-17_aarch64-3.10_kn.ipk",
+      "url": "https://bin.entware.net/aarch64-k3.10/keenetic/opt-ndmsv2_1.0-17_aarch64-3.10_kn.ipk",
+      "sha256": "29d70a0c2e19c3f06665868378cbd4408693606a12720a7e1f59650a68bba3e8",
+      "size": 3861,
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libgcc",
+        "libstdcpp",
+        "ldconfig",
+        "findutils",
+        "terminfo",
+        "opkg",
+        "entware-release",
+        "locales",
+        "zoneinfo-asia",
+        "zoneinfo-europe"
+      ],
+      "provides": [
+        "opt-ndmsv2-any"
+      ]
+    },
+    "files": {
+      "etc/init.d/rc.func": {
+        "source": "opt/etc/init.d/rc.func",
+        "sha256": "21195841ccb8e6eea13c12f425764c4e8ea3e09b3d930c7c177c09dc011d8e41",
+        "size": 2842,
+        "mode": 420
+      }
+    }
+  }
 }

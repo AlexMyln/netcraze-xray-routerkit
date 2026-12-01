@@ -106,7 +106,7 @@ class NativeInstall:
             disk = schema.external(self.inventory(), disk_id)
             require(schema.identity(disk) == confirmed_identity, "STORAGE_CONFIRMATION_REQUIRED")
             require(not any(p["state"] != "UNMOUNTED" or p["used_by"] for p in disk["partitions"]), "MOUNTED_STORAGE_HANDOFF")
-            require(self.channel.read("opkg") in ({}, {"disk": {"disk": "", "no": True}}), "EXISTING_INSTALLATION_HANDOFF")
+            require(schema.unconfigured_opkg(self.channel.read("opkg")), "EXISTING_INSTALLATION_HANDOFF")
             self._claim(identifier, "initialize-ext4", {"target": exact, "disk": confirmed_identity}, disk)
             # Default is NTFS on USB: an explicit ext4 preset is mandatory.
             self._json("POST", "/rci/", {"media": {"initialize": {"name": disk_id, "preset": "ext4"}}})
@@ -242,7 +242,7 @@ class NativeInstall:
                     and old["args"] == {"target": exact, "format_id": format_id}, "NATIVE_UPLOAD_RECEIPT_REQUIRED")
             # An old upload receipt cannot authorize changed bytes after reconnect.
             self._verify_upload_files(uuid)
-            require(self.channel.read("opkg") == {}, "EXISTING_INSTALLATION_HANDOFF")
+            require(schema.unconfigured_opkg(self.channel.read("opkg")), "EXISTING_INSTALLATION_HANDOFF")
             journal = self._claim(identifier, "opkg-activate", {"target": exact, "format_id": format_id}, {})
             desired = {"disk": {"disk": uuid + ":/"}, "initrc": {"path": "/opt/etc/routerkit-seed/start"}}
             self._json("POST", "/rci/", {"opkg": desired})

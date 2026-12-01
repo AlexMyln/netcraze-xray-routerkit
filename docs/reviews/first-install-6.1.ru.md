@@ -2,10 +2,10 @@
 
 [English](first-install-6.1.md) · [PR #65](https://github.com/AlexMyln/netcraze-xray-routerkit/pull/65)
 
-Это карта исходников и авторских проверок для независимого ревью, не его
-одобрение. Scope — Windows/Linux source/synthetic preview первой установки.
-Production trust, новая full-GUI hardware acceptance, merge и release остаются
-вне работы. PR сохраняется draft до решения координатора.
+Документ начат как карта исходников и авторских проверок. Ниже зафиксированы
+независимое ревью координатора и исправления. Scope — Windows/Linux source/
+synthetic preview первой установки. Production trust, новая full-GUI hardware
+acceptance и release остаются вне работы; ревью исходников не открывает эти gates.
 
 Принятый base — `137b4a80acfab48b7ce9687633980ef14f15f96f`. Точный head,
 соответствующие checks и digests artifacts находятся в описании PR. Не используйте
@@ -40,7 +40,27 @@ GUI/seed PASS не разрешает выполнять `/opt` на ПК, от�
 | Error response seed мог передать произвольный текст в GUI | Общий fixed error catalog на server/client. Unknown string/object заменяется безопасным marker; `BUSY` и известные target gates сохраняются. |
 | Список клиентов читался сетью в GUI callback | Network reads перенесены в worker. Qt regression проверяет другой thread. Completed handoff в новом окне сохраняет правильный synthetic/provisioned banner. |
 
-Это авторские проверки. Независимое ревью координатора остаётся открытым.
+Это авторские проверки, отдельно от независимого ревью ниже.
+
+## Независимое ревью координатора: 2026-12-02
+
+Проверены изменения от принятого base до `1af4159` и последующие исправления.
+Перед слиянием устранены следующие замечания:
+
+| Замечание | Исправление и доказательство |
+|---|---|
+| Закреплённый init-скрипт cron подключал `rc.func`, которого не было в seed и установленной closure | Восстановлена точная закреплённая служебная зависимость и добавлена проверка на реальном vendor closure. Одни QEMU-проверки версий эту зависимость не проверяли. |
+| Пустое отключённое состояние OPKG разрешало форматирование, но отклонялось при активации | Обе стадии используют одну строгую проверку unconfigured state. Полный format/upload/activate regression воспроизвёл старый отказ; неизвестные поля, существующий путь и числовой `no` отклоняются до форматирования. |
+| Builder GUI/seed помечал dirty tracked-исходники коммитом HEAD | Сборка требует закоммиченных tracked-исходников и повторно проверяет их перед завершением. Настоящий временный Git repository проверяет отказ для staged/unstaged и сохранение/исключение пользовательских untracked-файлов. |
+| Некорректный MAC выходил за общий inventory error contract | Перехватывается исключение владельца MAC validator и возвращается фиксированный inventory gate; malformed, multicast, zero и broadcast по-прежнему отклоняются. |
+
+Исходный head прошёл независимый полный прогон: 1123 теста, два платформенных
+пропуска. Финальные regression tests и Windows/Linux build/seed checks указаны
+для точного head в PR. Frozen control-v1 не изменён. Все 16 пользовательских
+копий остаются untracked и исключены из исходников/artifacts.
+
+Решение относится только к source/synthetic preview; слияние требует успешных
+финальных проверок. Production trust, hardware support rows и release не одобрены.
 
 ## Границы recovery
 
@@ -88,5 +108,6 @@ Production key custody/channel/publication не provisioned. Ветка binary �
 hardware acceptance закрыта и не испытывалась: tests не создают фиктивное
 acceptance ради неё. Windows preview без Authenticode/AV approval.
 
-Ограничения допускают source review, но не production install/release claim.
-Независимое одобрение и возможный merge принадлежат координатору.
+Ограничения допускают слияние проверенного source preview после успешных
+проверок, но не production install/release claim. Аппаратная приёмка остаётся
+открытой до появления роутера.

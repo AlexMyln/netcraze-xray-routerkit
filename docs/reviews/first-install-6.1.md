@@ -2,10 +2,10 @@
 
 [Русский](first-install-6.1.ru.md) · [PR #65](https://github.com/AlexMyln/netcraze-xray-routerkit/pull/65)
 
-This is an author-prepared map for independent coordinator review, not that
-review's approval. The scope is the Windows/Linux source/synthetic first-install
-preview. Production trust, current full-GUI hardware acceptance, merge and release
-remain outside this work. The PR stays draft for coordinator disposition.
+This began as an author-prepared review map. Independent coordinator review and
+its corrections are recorded below. The scope is the Windows/Linux source/
+synthetic first-install preview. Production trust, full-GUI hardware acceptance
+and release remain outside this work; source review does not open those gates.
 
 The accepted base is `137b4a80acfab48b7ce9687633980ef14f15f96f`. Use the exact
 head and matching checks/artifact digests recorded in the PR description; do not
@@ -40,7 +40,27 @@ to execute `/opt`, open an unadopted Home panel or change Default/all clients.
 | A seed error response could carry arbitrary text into the GUI | Both server and client use the same fixed error catalog. Unknown strings/objects map to a safe review marker; `BUSY` and known target gates remain meaningful. |
 | Registered-client discovery ran in the GUI callback | Network reads finish inside the worker task. A Qt test proves the read runs off the UI thread. Fresh-window completed handoff also preserves the correct synthetic/provisioned banner. |
 
-These fixes are author checks. Coordinator review remains independent and pending.
+Those fixes are author checks, distinct from the coordinator review below.
+
+## Independent coordinator review: 2026-12-02
+
+The coordinator reviewed the delta from the accepted base through `1af4159`
+and the resulting corrections. Findings addressed before merge:
+
+| Finding | Correction and evidence |
+|---|---|
+| The locked cron init script sourced `rc.func`, absent from the seed and installed closure | Restore the exact pinned service support dependency and test it against the real vendor closure. QEMU prerequisite version checks alone did not cover this dependency. |
+| An empty disabled OPKG form allowed USB initialization but was rejected at activation | Both boundaries use the same exact unconfigured-state predicate. A complete format/upload/activate regression reproduced the old failure; unknown fields, an existing path and integer `no` remain rejected before format. |
+| GUI/seed builders labelled dirty tracked worktree bytes with the HEAD source commit | Builds require committed tracked source and recheck it before completing output. A real temporary Git repository proves staged/unstaged rejection and preservation/exclusion of untracked operator files. |
+| Invalid registered MACs escaped the shared inventory error contract | Catch the owning MAC validator's exception and return the fixed inventory gate; malformed, multicast, zero and broadcast identities remain rejected. |
+
+The original head passed an independent full run: 1123 tests, two platform
+skips. Final correction tests and matching Windows/Linux build/seed checks are
+recorded on the exact PR head. Frozen control-v1 remains unchanged. All 16
+operator copies remain untracked and excluded from source/artifacts.
+
+Disposition: source/synthetic preview only, with final checks required before
+merge. No production trust, hardware support row or release is approved.
 
 ## Recovery boundaries to inspect
 
@@ -90,5 +110,6 @@ reboot recovery. Production key custody/channel/publication are not provisioned.
 The hardware-accepted binary branch is blocked and unexercised; tests never
 invent acceptance to compile it. Windows preview has no Authenticode/AV approval.
 
-These limits permit source review. They do not permit a production installation
-or release claim. The coordinator owns independent approval and any future merge.
+These limits permit merging the reviewed source preview after successful checks.
+They do not permit a production installation or release claim. Hardware acceptance
+remains explicitly open until a router is available.

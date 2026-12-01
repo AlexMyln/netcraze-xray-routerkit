@@ -13,6 +13,13 @@ OPERATIONS = ("snapshot", "checkpoint", "components", "components-commit", "init
               "opkg-activate", "seed-enroll", "runtime-initrc", "runtime-reboot")
 
 
+def unconfigured_opkg(value):
+    """The same exact empty forms must hold before erase and activation."""
+    return value == {} or (isinstance(value, dict) and set(value) == {"disk"}
+        and isinstance(value["disk"], dict) and set(value["disk"]) == {"disk", "no"}
+        and value["disk"]["disk"] == "" and value["disk"]["no"] is True)
+
+
 def text(value, code="NATIVE_SCHEMA_UNPROVEN"):
     require(isinstance(value, str) and 0 < len(value) <= 128
             and all(32 <= ord(c) < 127 for c in value), code)

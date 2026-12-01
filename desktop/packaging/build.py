@@ -26,6 +26,15 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def source_commit(root=ROOT):
+    """Only committed tracked bytes may be labelled with the HEAD commit."""
+    status = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if status.returncode:
+        raise RuntimeError("COMMITTED_SOURCE_REQUIRED")
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+
+
 def allowed(name):
     return (bool(re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.(py|sh)", name))
         or name in ("templates/S23xray-direct", "manifests/xray-artifacts.json", "manifests/entware-seed.json")
@@ -138,7 +147,7 @@ def main():
     output = Path(args.output).resolve()
     if output.exists() and any(output.iterdir()):
         raise SystemExit("EMPTY_OUTPUT_REQUIRED")
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip()
+    commit = source_commit()
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="routerkit-app-build-") as temporary:
         base = Path(temporary)
@@ -162,6 +171,8 @@ def main():
         (base / "install-bundle.json").write_text(json.dumps(manifest, indent=2) + "\n")
         if args.provisioned_data:
             provision_data(base, args.provisioned_data, args.authority, args.installer)
+        if source_commit() != commit:
+            raise RuntimeError("BUILD_SOURCE_CHANGED")
         command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed",
             "--name", "RouterKit-Installer", "--distpath", str(output), "--workpath", str(base / "build"), "--specpath", str(base),
             "--paths", str(ROOT / "desktop"), "--paths", str(ROOT / "scripts"),
@@ -173,6 +184,8 @@ def main():
         if args.provisioned_data:
             command[-1:-1] = ['--add-data', str(base / 'provisioning') + os.pathsep + 'provisioning']
         subprocess.run(command, check=True)
+        if source_commit() != commit:
+            raise RuntimeError("BUILD_SOURCE_CHANGED")
     directory = output / "RouterKit-Installer"
     # Preserve dependency notices alongside shared Qt libraries (LGPL/commercial).
     licenses = directory / "licenses"

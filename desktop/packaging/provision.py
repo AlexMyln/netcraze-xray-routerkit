@@ -199,9 +199,7 @@ def reconstruct(data, installer, manifest, public, bootstrap):
     lock = seed.load(public['manifests/entware-seed.json'])
     initial = seed.checked(file_read(installer, seed.MAX_ARCHIVE), lock['installer'])
     files = seed.members(data)
-    artifacts = {lock['installer']['sha256']: initial}
-    for record in lock['packages']:
-        artifacts[record['sha256']] = files['lib/routerkit-seed/packages/' + record['filename']][1]
+    artifacts = {lock['installer']['sha256']: initial, **seed.validate_closure(lock, files)}
     base = 'etc/routerkit-seed/capsule/'
     capsule = {name: files[base + name][1] for name in ('trust.json', 'release.json', 'release.sig', 'routerkit.tar')}
     runtime = {n: body for n, body in public.items() if package.allowed_content(n)}

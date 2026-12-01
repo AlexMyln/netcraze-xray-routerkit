@@ -39,6 +39,11 @@ runtime capsule и точное acceptance для модели/сборки/оп
 
 ## Portable-сборки
 
+Сборка GUI/seed требует закоммиченных tracked-исходников и повторно проверяет
+их состояние перед публикацией результата. Staged/unstaged изменения дают
+`COMMITTED_SOURCE_REQUIRED`; untracked-файлы пользователя остаются исключены.
+Так `source_commit` соответствует проверенному состоянию Git.
+
 CI независимо собирает Windows Server 2022 x64 и Ubuntu 22.04 x64 с CPython 3.12,
 PySide6 Essentials 6.8.3 и PyInstaller 6.12.0. Целевые desktop-системы: Windows
 10/11 x64 и glibc Linux x64 (Ubuntu 22.04+, X11/XWayland и системные display

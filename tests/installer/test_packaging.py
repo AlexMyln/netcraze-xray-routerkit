@@ -3,6 +3,7 @@ import importlib.util
 import os
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import hashlib
 import json
@@ -21,10 +22,40 @@ smoke_spec.loader.exec_module(smoke)
 archive_spec = importlib.util.spec_from_file_location("installer_archive", ROOT / "desktop/packaging/archive.py")
 portable = importlib.util.module_from_spec(archive_spec)
 archive_spec.loader.exec_module(portable)
+seed_spec = importlib.util.spec_from_file_location("installer_seed_build", ROOT / "desktop/packaging/seed.py")
+seed_build = importlib.util.module_from_spec(seed_spec)
+seed_spec.loader.exec_module(seed_build)
 AVAILABLE = importlib.util.find_spec("PyInstaller") is not None
 
 
 class PayloadTests(unittest.TestCase):
+    def test_builders_reject_uncommitted_source_but_preserve_untracked_operator_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, stderr=subprocess.DEVNULL).decode().strip()
+            git("init", "-q")
+            tracked = root / "source.py"
+            tracked.write_text("committed\n")
+            git("add", "source.py")
+            git("config", "user.name", "RouterKit Test")
+            git("config", "user.email", "163651322+AlexMyln@users.noreply.github.com")
+            git("commit", "-q", "-m", "Synthetic source pin")
+            expected = git("rev-parse", "HEAD")
+            (root / "operator 2.py").write_text("preserved\n")
+            for owner in (build, seed_build):
+                self.assertEqual(owner.source_commit(root), expected)
+                tracked.write_text("uncommitted\n")
+                with self.assertRaisesRegex(Exception, "COMMITTED_SOURCE_REQUIRED"):
+                    owner.source_commit(root)
+                git("add", "source.py")
+                with self.assertRaisesRegex(Exception, "COMMITTED_SOURCE_REQUIRED"):
+                    owner.source_commit(root)
+                tracked.write_text("committed\n")
+                git("add", "source.py")
+                self.assertEqual(owner.source_commit(root), expected)
+            self.assertEqual((root / "operator 2.py").read_text(), "preserved\n")
+
     @unittest.skipIf(os.name == "nt", "Linux portable mode preservation")
     def test_linux_archive_preserves_exec_bit_and_rejects_manifest_drift(self):
         with tempfile.TemporaryDirectory() as temporary:
