@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import copy
 import fcntl
 import getpass
 import hashlib
@@ -33,7 +32,9 @@ from routerkit_private_io import (
 from routerkit_profile_network import (
     ProfileNetworkError, normalize_https_source_value, resolve_https_source, validate_https_url,
 )
-from routerkit_profile_source import ProfileSourceError, parse_compatible_nodes, validate_env_name
+from routerkit_profile_source import (
+    ProfileSourceError, parse_compatible_nodes, validate_env_name, comparable_outbound,
+)
 from routerkit_xray import build_vless_outbound
 
 
@@ -216,15 +217,13 @@ def profiles_from_snapshot(snapshot):
 
 
 def without_server_port(outbound):
-    result = copy.deepcopy(outbound)
-    result["settings"]["vnext"][0].pop("port", None)
-    return result
+    return comparable_outbound(outbound, ignore_port=True)
 
 
 def make_bindings(snapshot, nodes, selection=None):
     """Adopt existing choices, allowing the reported server-port drift only.
 
-    Subsequent refreshes use exact source labels, never array indexes or fuzzy
+    Subsequent refreshes use exact JSON identities, never array indexes or fuzzy
     matches. Reordered subscriptions cannot silently move a client to a node.
     """
     profiles = profiles_from_snapshot(snapshot)
@@ -248,7 +247,9 @@ def make_bindings(snapshot, nodes, selection=None):
         active = [out for out in outbounds if out.get("tag") == "vless-" + profile["name"]]
         if len(active) != 1:
             raise SubscriptionError("An active profile has no unique VLESS outbound.")
-        exact = [node for node in nodes if build_vless_outbound(profile, node) == active[0]]
+        current = comparable_outbound(active[0])
+        exact = [node for node in nodes
+                 if comparable_outbound(build_vless_outbound(profile, node)) == current]
         matches = exact
         if selection is None and not matches:
             matches = [node for node in nodes if without_server_port(
@@ -259,6 +260,8 @@ def make_bindings(snapshot, nodes, selection=None):
         if len([node for node in nodes if node.name == label]) != 1:
             raise SubscriptionError("Subscription node names must be unique.")
         bindings.append({"name": profile["name"], "label": label})
+    if len({b["label"] for b in bindings}) != len(bindings):
+        raise SubscriptionError("Multiple active profiles cannot bind the same JSON identity.")
     return bindings
 
 

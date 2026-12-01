@@ -12,16 +12,16 @@ RouterKit installs and operates Xray client profiles on supported Netcraze/Keene
 | Area | Implemented contract |
 |---|---|
 | Platform | Linux `aarch64`/`arm64`, intended external EXT4 storage mounted at literal `/opt`, trusted Entware `opkg` |
-| Xray artifact | Repository pin **v26.3.27**, exact archive SHA-256 and semantic version; see the [manifest](manifests/xray-artifacts.json) |
-| Profile input | VLESS Reality over TCP/`raw`: direct links, text/Base64 subscriptions, or links contained in JSON strings |
+| Xray artifact | Repository pin **v26.11.9**, exact archive SHA-256 and semantic version; see the [manifest](manifests/xray-artifacts.json) |
+| Profile input | JSON-only VLESS outbounds/config subscriptions; both `vnext` and flat settings; TCP/`raw` and XHTTP, TLS/Reality |
 | Output | Private Xray JSON fragments and a secret-free-in-content, owner-only local endpoint manifest |
 | Profiles | One primary and up to two fallbacks on `127.0.0.1:1082–1084` |
-| Subscription refresh | Separate opt-in HTTPS worker on the router every two hours, with exact node-name bindings |
+| Subscription refresh | Separate opt-in HTTPS worker on the router every two hours, with exact JSON-identity bindings |
 | Installation | Validate a full unpublished candidate, publish configs/init, start or restart Xray, verify runtime, then run healthcheck |
 | Client routing | Native Proxy → native policy → explicitly selected registered client; SOCKS alone does not route a client |
 | Updates | Separate repository, binary, config and worker operations; no unified RouterKit updater or panel yet |
 
-Generated configs already use JSON. **Importing a full Xray JSON `outbounds` document is not implemented.** The current parser extracts VLESS links from JSON strings. JSON-only input with both legacy `vnext` and flat VLESS settings is a [planned next stage](docs/roadmap.md), not a capability of this revision.
+[JSON input and migration](docs/json-profiles.md) defines supported full-config boundaries, exact identities and one-step export of installed JSON. URI/text/Base64 inputs and the old wizard are removed. Unsupported DNS/routing/proxy/file dependencies fail closed; local slots, loopback listeners and native bindings remain RouterKit-owned.
 
 ## Choose a workflow
 

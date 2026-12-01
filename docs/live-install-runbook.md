@@ -245,7 +245,7 @@ Use only protected input paths:
 
 Never put a raw subscription/VLESS secret in argv, reports, Git, or chat logs.
 
-HTTPS shortlinks are supported inputs. If a shortlink resolves to an HTML landing page rather than raw/Base64 VLESS, do not force the operator to reconstruct a direct VLESS URI. Use the normal protected subscription action/browser flow to obtain the actual subscription source, then feed it back into RouterKit's protected resolver.
+HTTPS shortlinks are supported inputs. If a shortlink resolves to an HTML landing page rather than JSON, obtain the provider’s JSON subscription; do not reconstruct a VLESS URI. Use the normal protected subscription action/browser flow to obtain the actual subscription source, then feed it back into RouterKit's protected resolver.
 
 Preserve HTTPS/TLS/SSRF controls throughout.
 
@@ -424,7 +424,7 @@ Live evidence from 2026-09-09 established the following working path on **Netcra
 - `aarch64`;
 - external EXT4 USB mounted at `/opt`;
 - Entware/OPKG;
-- pinned Xray 26.3.27 with SHA-256 verification;
+- pinned Xray 26.11.9 with SHA-256 verification;
 - RouterKit setup and healthcheck;
 - autostart recovery after a controlled router reboot;
 - three loopback SOCKS listeners;

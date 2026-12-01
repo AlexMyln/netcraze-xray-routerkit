@@ -30,9 +30,12 @@ from routerkit_xray import build_vless_outbound  # noqa: E402
 
 from routerkit_profile_source import (  # noqa: E402
     NodeRecord,
-    NodeValidationError,
-    extract_vless_links,
-    parse_vless,
+    ProfileSourceError,
+    PROFILES_SCHEMA,
+    load_json_payload,
+    parse_compatible_nodes,
+    validate_outbound,
+    validate_env_name,
 )
 from routerkit_profile_network import (  # noqa: E402
     ProfileNetworkError,
@@ -44,6 +47,7 @@ from routerkit_private_io import (  # noqa: E402
     ensure_private_directory,
     remove_private_file_if_valid,
     write_private_bytes_atomic,
+    read_owner_only_text_file,
 )
 
 
@@ -63,7 +67,8 @@ def eprint(*args: Any) -> None:
 
 
 def load_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return load_json_payload(read_owner_only_text_file(
+        path, maximum_bytes=1024 * 1024, description="Profiles input"))
 
 
 def fetch_url(url: str, user_agent: str = "netcraze-xray-routerkit/0.1") -> str:
@@ -74,46 +79,14 @@ def fetch_url(url: str, user_agent: str = "netcraze-xray-routerkit/0.1") -> str:
         raise SystemExit("HTTPS subscription could not be resolved securely.") from None
 
 
-def select_node(links: List[str], selector: Dict[str, Any]) -> NodeRecord:
-    parsed_nodes = []
-    for link in links:
-        try:
-            node = parse_vless(link)
-        except NodeValidationError:
-            continue
-
-        require_security = selector.get("require_security")
-        require_network = selector.get("require_network")
-
-        if require_security and node["security"] != require_security:
-            continue
-        if require_network and node["network"] not in (require_network, "", None):
-            continue
-
-        parsed_nodes.append((link, node))
-
-    if not parsed_nodes:
-        raise SystemExit("No matching VLESS nodes found for selector")
-
-    name_contains = selector.get("name_contains")
-    if name_contains:
-        for link, node in parsed_nodes:
-            if name_contains.lower() in node["name"].lower():
-                return node
-        raise SystemExit("No node name matches the requested selector")
-
-    host_contains = selector.get("host_contains")
-    if host_contains:
-        for link, node in parsed_nodes:
-            if host_contains.lower() in node["host"].lower():
-                return node
-        raise SystemExit("No node host matches the requested selector")
-
-    index = int(selector.get("index", 0))
-    if index < 0 or index >= len(parsed_nodes):
-        raise SystemExit(f"Selector index {index} out of range; found {len(parsed_nodes)} matching nodes")
-
-    return parsed_nodes[index][1]
+def select_node(nodes: List[NodeRecord], selector: Dict[str, Any]) -> NodeRecord:
+    if (not isinstance(selector, dict) or set(selector) != {"tag"}
+            or not isinstance(selector["tag"], str)):
+        raise SystemExit("JSON source selection requires an exact identity tag; indexes/fuzzy selectors are unsupported")
+    matches = [node for node in nodes if node.name == selector["tag"]]
+    if len(matches) != 1:
+        raise SystemExit("Selected JSON node is missing or ambiguous")
+    return matches[0]
 
 
 def build_inbounds(profiles: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -165,35 +138,30 @@ def build_routing(profiles: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def get_subscription_text(profile: Dict[str, Any]) -> str:
-    if "subscription_url" in profile:
+    sources = {"subscription_url", "subscription_url_env", "subscription_file"} & set(profile)
+    if len(sources) != 1 or {"vless", "outbound"} & set(profile):
+        raise SystemExit("Use one protected JSON source or inline JSON outbound; legacy URI profiles are unsupported")
+    if "subscription_url" in sources:
         return fetch_url(profile["subscription_url"])
-
-    env_name = profile.get("subscription_url_env")
-    if env_name:
-        url = os.environ.get(env_name)
+    if "subscription_url_env" in sources:
+        name = profile["subscription_url_env"]
+        validate_env_name(name)
+        url = os.environ.pop(name, None)
         if not url:
-            raise SystemExit(f"Environment variable {env_name} is not set")
+            raise SystemExit("Dedicated source environment variable is not set")
         return fetch_url(url)
-
-    file_path = profile.get("subscription_file")
-    if file_path:
-        return Path(file_path).read_text(encoding="utf-8")
-
-    vless_link = profile.get("vless")
-    if vless_link:
-        return vless_link
-
-    raise SystemExit(f"Profile {profile.get('name')} has no subscription source")
+    return read_owner_only_text_file(Path(profile["subscription_file"]),
+                                    maximum_bytes=1024 * 1024, description="JSON source")
 
 
 def validate_profile_names(profiles: List[Dict[str, Any]]) -> None:
     seen = set()
     for p in profiles:
         name = p.get("name")
-        if not name or not re.match(r"^[a-z0-9][a-z0-9_-]*$", name):
-            raise SystemExit(f"Invalid profile name: {name!r}. Use lowercase letters, digits, _ or -")
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", name):
+            raise SystemExit("Invalid RouterKit profile name")
         if name in seen:
-            raise SystemExit(f"Duplicate profile name: {name}")
+            raise SystemExit("Duplicate RouterKit profile name")
         seen.add(name)
 
 
@@ -295,7 +263,11 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg = load_json(Path(args.profiles))
-    profiles = cfg.get("profiles", [])
+    if not isinstance(cfg, dict) or set(cfg) != {"schema", "profiles"} or cfg["schema"] != PROFILES_SCHEMA:
+        raise SystemExit("Expected routerkit.profiles.v2 JSON; re-import installed JSON or a JSON subscription")
+    profiles = cfg["profiles"]
+    if not isinstance(profiles, list) or any(not isinstance(p, dict) for p in profiles):
+        raise SystemExit("Invalid profiles array")
     validate_profile_names(profiles)
 
     out_dir = Path(args.out)
@@ -307,25 +279,34 @@ def main() -> int:
     retire_stale_local_endpoint_manifest(manifest_path)
 
     nodes: Dict[str, NodeRecord] = {}
+    source_cache = {}
 
+    # Validate every selected JSON node and local slot before writing fragments.
+    manifest = build_local_endpoint_manifest(profiles)
     for profile in profiles:
-        text = get_subscription_text(profile)
-        links = extract_vless_links(text)
-        if not links:
-            raise SystemExit(f"No VLESS links found for profile {profile['name']}")
-
-        node = select_node(links, profile.get("select", {}))
-        if node.get("security") != "reality" or node.get("network") not in ("tcp", "", None):
-            raise SystemExit(
-                f"Profile {profile['name']} selected unsupported node: "
-                f"security={node.get('security')} network={node.get('network')}"
-            )
+        if set(profile) - {"name", "port", "outbound", "subscription_url",
+                           "subscription_url_env", "subscription_file", "select"}:
+            raise SystemExit("Unsupported profile fields; legacy profiles must be re-imported as JSON")
+        if "outbound" in profile:
+            if set(profile) != {"name", "port", "outbound"}:
+                raise SystemExit("Inline outbound conflicts with source/selection options")
+            node = validate_outbound(profile["outbound"])
+        else:
+            sources = {"subscription_url", "subscription_url_env", "subscription_file"} & set(profile)
+            if len(sources) != 1:
+                raise SystemExit("Use exactly one protected JSON source")
+            kind = next(iter(sources))
+            if not isinstance(profile[kind], str):
+                raise SystemExit("Invalid protected source reference")
+            key = (kind, profile[kind])
+            if key not in source_cache:
+                source_cache[key] = parse_compatible_nodes(get_subscription_text(profile))
+            node = select_node(source_cache[key], profile.get("select"))
         nodes[profile["name"]] = node
-        eprint(
-            f"Selected profile {profile['name']}: port={node['port']} "
-            f"security={node['security']} network={node['network']} "
-            f"flow={node.get('flow') or 'none'}"
-        )
+        eprint("Selected protected JSON profile")
+
+    if len({node.canonical_identity for node in nodes.values()}) != len(profiles):
+        raise SystemExit("Selected JSON nodes must be distinct across local slots")
 
     files = {
         "03_inbounds.json": build_inbounds(profiles),
@@ -334,17 +315,22 @@ def main() -> int:
     }
 
     for filename, data in files.items():
-        (out_dir / filename).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        os.chmod(out_dir / filename, 0o600)
+        write_private_bytes_atomic(out_dir / filename,
+            (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+            maximum_bytes=1024 * 1024, description="Generated JSON fragment",
+            validate_existing_text=lambda text: load_json_payload(text))
 
     write_private_json_atomic(
         manifest_path,
-        build_local_endpoint_manifest(profiles),
+        manifest,
     )
 
-    eprint(f"Wrote Xray configs to: {out_dir}")
+    eprint("Wrote private Xray configs and loopback endpoint manifest")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ProfileSourceError, PrivateFileError, OSError, ValueError, TypeError, KeyError):
+        raise SystemExit("JSON generation failed; inspect protected source and profile selection locally") from None

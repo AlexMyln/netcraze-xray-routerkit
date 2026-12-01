@@ -22,7 +22,7 @@ import routerkit_live_install as live_install
 MAC = "02:22:33:44:55:66"
 ARTIFACT = {
     "artifact_key": "linux-arm64",
-    "release": "v26.3.27",
+    "release": "v26.11.9",
     "archive_sha256": "a" * 64,
 }
 ENDPOINT_MANIFEST = {
@@ -70,7 +70,7 @@ def make_evidence(
     client=True,
     runtime_target="router",
     runtime_ready=True,
-    xray_release="26.3.27",
+    xray_release="26.11.9",
     reboot_recovery_proven=True,
     endpoint_manifest_fingerprint="f" * 64,
 ):

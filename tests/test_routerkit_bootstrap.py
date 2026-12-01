@@ -44,7 +44,7 @@ class ManifestValidationTests(unittest.TestCase):
     def test_valid_manifest_loads(self):
         data = bootstrap.load_manifest(MANIFEST_PATH)
         self.assertEqual(data["schema_version"], 1)
-        self.assertEqual(data["upstream"]["release_tag"], "v26.3.27")
+        self.assertEqual(data["upstream"]["release_tag"], "v26.11.9")
 
     def test_malformed_checksum_rejected(self):
         data = manifest_data()

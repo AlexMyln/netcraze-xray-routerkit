@@ -56,7 +56,7 @@ For a full installation whose goal includes per-device VPN policies, prefer this
 8. Enable RouterKit autostart only after healthcheck passes.
    For a recurring HTTPS subscription, also configure and enable the on-router
    `subscription` worker; see `docs/subscription-refresh.ru.md`. Preserve the
-   protected source and exact node bindings. Static VLESS exports cannot refresh.
+   protected source and exact node bindings. Static JSON exports cannot refresh.
 9. If per-device routing is part of the requested goal, verify/install the native **Proxy client** system component before declaring the job complete.
 10. Use one controlled reboot, when authorized, to prove USB -> `/opt` -> Entware -> Xray -> autostart recovery.
 11. Create native loopback SOCKS proxy interfaces and native Internet access policies.
@@ -134,9 +134,9 @@ Preferred inputs:
 - owner-only protected file;
 - dedicated `ROUTERKIT_*` environment variable.
 
-HTTPS shortlinks are legitimate profile sources. If a shortlink resolves to an HTML landing page instead of raw/Base64 VLESS data:
+HTTPS shortlinks are legitimate profile sources. If a shortlink resolves to an HTML landing page instead of JSON data:
 
-- do not ask the operator to manually reconstruct a VLESS URI if the normal subscription action can supply the real source;
+- do not ask the operator to manually reconstruct a VLESS URI instead of acquiring JSON if the normal subscription action can supply the real source;
 - use a safe browser/subscription flow to obtain the actual subscription source without exposing it;
 - feed the resulting source back into RouterKit's protected resolver/parser;
 - preserve RouterKit HTTPS/TLS/SSRF protections.
@@ -393,10 +393,13 @@ The desired property is portability: **any competent agent should be able to rea
 
 Use [the current architecture](docs/architecture/overview.md) and existing CLI
 help together with owning code when writing operational instructions. Generated
-configs already use JSON, but the current source parser extracts VLESS links,
-including links inside JSON strings; it does not import full Xray JSON. The
-JSON-only transition, dual `vnext`/flat support, combined updater and Entware
-panel in [the roadmap](docs/roadmap.md) are planned work, not available commands.
+configs and input use JSON only. The importer accepts independent VLESS
+outbounds/config subscriptions with both legacy `vnext` and flat settings,
+preserving supported TCP/raw, TLS/Reality and XHTTP JSON. Unsupported
+inbound/routing/DNS/proxy/file dependencies fail closed; see
+[JSON boundary and migration](docs/json-profiles.md). URI/text/Base64 and the
+legacy wizard are removed. The combined updater and Entware panel in
+[the roadmap](docs/roadmap.md) remain planned work, not available commands.
 A checkout refresh does not update an already copied subscription worker;
 explicit `subscription enable --yes` performs refresh/verification and installs
 that compatible bundle. Subscription source enrollment/scheduling is not

@@ -345,19 +345,17 @@ def validate_setup_args(args: argparse.Namespace) -> None:
     indexes = ([] if args.primary_index is None else [args.primary_index]) + args.fallback_index
     reuse_requested = bool(args.reuse_profiles or args.deprecated_profiles)
     legacy_requested = bool(args.legacy_wizard or args.deprecated_force_wizard)
+    if legacy_requested:
+        raise RouterkitCliError("Legacy wizard removed; use a protected Xray JSON source.", exit_code=2)
 
     if args.source_env and args.source_file:
         raise RouterkitCliError("--source-env and --source-file are mutually exclusive.")
     if args.reuse_profiles and args.deprecated_profiles:
         raise RouterkitCliError("--profiles conflicts with --reuse-profiles.")
-    if args.legacy_wizard and args.deprecated_force_wizard:
-        raise RouterkitCliError("--force-wizard conflicts with --legacy-wizard.")
     if reuse_requested and (source_options or indexes or legacy_requested):
         raise RouterkitCliError(
             "Existing-profiles reuse conflicts with source options, node indexes, and legacy wizard mode."
         )
-    if legacy_requested and (source_options or indexes):
-        raise RouterkitCliError("Legacy wizard mode conflicts with source options and node indexes.")
     if args.fallback_index and args.primary_index is None:
         raise RouterkitCliError("--fallback-index requires --primary-index.")
     if len(args.fallback_index) > 2:
@@ -394,8 +392,6 @@ def validate_setup_source_env_name(name: str) -> None:
 def setup_profile_mode(args: argparse.Namespace) -> str:
     if args.reuse_profiles or args.deprecated_profiles:
         return "reuse"
-    if args.legacy_wizard or args.deprecated_force_wizard:
-        return "legacy"
     return "source"
 
 
@@ -571,6 +567,10 @@ def build_command(args: argparse.Namespace, repo_root: Path) -> List[str]:
         if args.rollback_failure:
             command.append("--rollback-failure")
         return command
+
+    if args.command == "migrate-profiles":
+        return [sys.executable, _repo_script(repo_root, "routerkit_migration.py"),
+                "--config-dir", args.config_dir, "--output", args.output]
 
     if args.command == "wizard":
         return [
@@ -801,20 +801,6 @@ def build_profile_source_step(
     return CommandStep("profile source", command)
 
 
-def build_legacy_wizard_step(repo_root: Path, workspace: SetupSecretWorkspace) -> CommandStep:
-    return CommandStep(
-        "legacy wizard",
-        [
-            sys.executable,
-            _repo_script(Path(repo_root), "routerkit-wizard.py"),
-            "--profiles",
-            workspace.profiles_path.name,
-            "--no-generator-prompt",
-        ],
-        cwd=workspace.directory,
-    )
-
-
 def build_generator_step(
     repo_root: Path,
     private_profiles_path: Path,
@@ -891,10 +877,6 @@ def build_setup_steps(
     steps: List[CommandStep] = []
     if mode == "source":
         steps.append(build_profile_source_step(args, repo_root, private_profiles_path))
-    elif mode == "legacy":
-        if workspace is None:
-            raise ValueError("legacy setup steps require a private workspace")
-        steps.append(build_legacy_wizard_step(repo_root, workspace))
     steps.append(
         build_generator_step(
             repo_root,
@@ -964,13 +946,6 @@ def render_setup_pipeline(args: argparse.Namespace) -> str:
     elif mode == "reuse":
         stages = [
             "securely copy explicit private profiles file into setup workspace",
-            generator_stage,
-            "remove private setup profiles",
-            plan_stage,
-        ]
-    else:
-        stages = [
-            "run legacy profiles wizard in private setup workspace",
             generator_stage,
             "remove private setup profiles",
             plan_stage,
@@ -1096,8 +1071,6 @@ def print_setup_autostart_warning() -> None:
 def _print_setup_source_summary(mode: str) -> None:
     if mode == "reuse":
         print("Explicit private profiles were securely reused.")
-    elif mode == "legacy":
-        print("Legacy wizard profile input completed.")
     else:
         print("Profile source acquisition, parsing, and selection completed.")
     print("Profiles were generated through a private setup workspace.")
@@ -1571,11 +1544,6 @@ def run_setup(args: argparse.Namespace, repo_root: Path, input_fn=input) -> int:
                 except PrivateFileError as exc:
                     print(f"routerkit: explicit profiles reuse was rejected: {exc}", file=sys.stderr)
                     code = 2
-            else:
-                code = run_steps(
-                    [build_legacy_wizard_step(repo_root, workspace)],
-                    setup_lifecycle=lifecycle,
-                )
 
             lifecycle.raise_if_requested(code if code != 0 else None)
             if code == 0:
@@ -1924,7 +1892,7 @@ def run_steps(
                     "Generator output was suppressed to avoid exposing subscription or profile details.",
                     file=sys.stderr,
                 )
-            elif step.name in {"profile source", "legacy wizard"}:
+            elif step.name == "profile source":
                 print(f"routerkit: could not run {step.name}.", file=sys.stderr)
             else:
                 print(f"routerkit: could not run {step.name}: {exc}", file=sys.stderr)
@@ -2034,10 +2002,14 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Skip the one complete live-install scope confirmation.",
     )
 
+    migration = subparsers.add_parser("migrate-profiles", help="Export installed JSON profiles without active writes.")
+    migration.add_argument("--config-dir", required=True)
+    migration.add_argument("--output", required=True)
+
     wizard = subparsers.add_parser(
         "wizard",
-        help="Run the local profiles.json wizard.",
-        description="Run the local profiles.json wizard.",
+        help="Removed URI wizard; use JSON profile-source.",
+        description="Removed URI wizard; use JSON profile-source.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     wizard.add_argument(
@@ -2057,8 +2029,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
     profile_source = subparsers.add_parser(
         "profile-source",
-        help="Safely acquire or parse VLESS payloads and select compatible nodes.",
-        description="Safely acquire HTTPS sources or parse local VLESS payloads and select compatible nodes.",
+        help="Safely acquire Xray JSON and select independent VLESS outbounds.",
+        description="Safely acquire HTTPS JSON sources or parse local Xray JSON and select independent VLESS outbounds.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     profile_source_modes = profile_source.add_mutually_exclusive_group()
@@ -2121,7 +2093,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     setup.add_argument(
         "--legacy-wizard",
         action="store_true",
-        help="Compatibility: run the legacy profiles wizard inside the private setup workspace.",
+        help="Removed: JSON-only input requires profile-source.",
     )
     setup.add_argument(
         "--generated",
@@ -2185,7 +2157,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         "--force-wizard",
         dest="deprecated_force_wizard",
         action="store_true",
-        help="Deprecated alias for --legacy-wizard.",
+        help="Removed alias; use JSON profile-source.",
     )
     setup.add_argument(
         "--dry-run",

@@ -34,7 +34,7 @@ python3 scripts/routerkit.py setup --apply --bootstrap-apply --enable-autostart
 
 Omit `--bootstrap-apply` if binary preparation is unnecessary. The pin comes from the repository manifest, not an unreviewed upstream “latest” download. Architecture, trusted `opkg`, HTTPS/TLS/destination, archive SHA-256, exact semantic release, safe extraction and binary rollback gates stay intact. Official version banners/build metadata are accepted only under the exact semantic release check.
 
-Alternatively use a protected source file or dedicated `ROUTERKIT_*` variable by **name**. Never put a subscription/VLESS value in argv, chat, Git or a report. Current input is VLESS Reality/TCP; links within JSON are supported, full Xray JSON import is not yet available. A provider's HTML landing page requires the protected subscription action, then the real source returns to RouterKit's resolver.
+Alternatively use a protected source file or dedicated `ROUTERKIT_*` variable by **name**. Never put a subscription/VLESS value in argv, chat, Git or a report. Current input is [JSON-only VLESS outbounds/config subscriptions](json-profiles.md) with vnext/flat and supported TCP/raw/XHTTP settings; old URI/text/Base64 payloads are rejected. A provider's HTML landing page requires the protected subscription action, then the real source returns to RouterKit's resolver.
 
 The [guided flow](guided-installer.md) privately generates, runs a strict plan and confirms apply. It then bootstraps when requested, runs preflight/backup, validates a full candidate with direct overrides, installs, starts/restarts Xray, checks owned loopback listeners, runs healthcheck and finally enables autostart. No separate manual first start is needed. Preserve printed private backup/checkpoint paths; never upload their contents.
 
@@ -50,7 +50,7 @@ python3 scripts/routerkit.py subscription enable --yes
 python3 scripts/routerkit.py subscription status
 ```
 
-This is separate from setup and Xray autostart. Configure preserves exact source-name bindings; enable checks a real immediate refresh before installing the copied worker and two-hour schedule. Static VLESS exports cannot refresh. See [subscription instructions](subscription-refresh.md).
+This is separate from setup and Xray autostart. Configure preserves exact source-name bindings; enable checks a real immediate refresh before installing the copied worker and two-hour schedule. Static JSON exports cannot refresh. See [subscription instructions](subscription-refresh.md).
 
 ## 6. Prove the authorized reboot
 

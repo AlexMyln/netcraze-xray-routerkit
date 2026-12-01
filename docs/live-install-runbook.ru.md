@@ -246,7 +246,7 @@ python3 scripts/routerkit.py bootstrap --apply --yes
 
 Raw subscription/VLESS secret никогда не должен попадать в argv, отчёт, Git или обычный chat log.
 
-HTTPS shortlink — допустимый источник. Если shortlink возвращает HTML landing page вместо raw/Base64 VLESS, не заставляйте оператора вручную собирать прямой `vless://`. Используйте штатное защищённое действие subscription/browser flow для получения реального source и снова передайте его в защищённый RouterKit resolver.
+HTTPS shortlink — допустимый источник. Если shortlink возвращает HTML landing page вместо JSON, получите JSON subscription провайдера; не собирайте `vless://` вручную. Используйте штатное защищённое действие subscription/browser flow для получения реального source и снова передайте его в защищённый RouterKit resolver.
 
 HTTPS/TLS/SSRF protections при этом не отключаются.
 
@@ -425,7 +425,7 @@ Live-установка 2026-09-09 подтвердила рабочий пут�
 - `aarch64`;
 - внешний EXT4 USB -> `/opt`;
 - Entware/OPKG;
-- pinned Xray 26.3.27 с SHA-256 verification;
+- pinned Xray 26.11.9 с SHA-256 verification;
 - RouterKit setup и healthcheck;
 - восстановление autostart после controlled reboot;
 - три loopback SOCKS listener;

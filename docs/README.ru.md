@@ -20,6 +20,8 @@
 | Работать внешним агентом | [Агентский контракт](../AGENTS.md) |
 | Посмотреть будущие работы | [План](roadmap.ru.md) |
 
+- [JSON-ввод и миграция установленного JSON](json-profiles.ru.md).
+
 ## Подробные модели
 
 - [Bootstrap transaction](architecture/bootstrap-execution-model.ru.md) и [artifact pin](xray-artifact-pin.ru.md).

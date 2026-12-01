@@ -38,11 +38,13 @@ The fixed `0 */2 * * *` schedule uses router time, at minute zero of each even h
 
 ## Binding and supported input
 
+Enrollment compares vnext and flat forms canonically; their supported JSON settings remain intact. The protected state field `label` stores the exact JSON identity, not a display label.
+
 Enrollment compares already installed VLESS outbounds with the current source and permits a server-port-only difference. Larger identity drift is not guessed. For an explicit migration, `configure --selection-file PATH` accepts an owner-only RouterKit-generated `04_outbounds.json` selection with the exact installed profile-tag set. Every selected outbound must match exactly one current source node, including port. This file supplies bindings only; it does not import inbounds, routing or native policies.
 
-Later refresh uses the exact original source name, independent of source order. Server UUID/address/port/Reality changes can update under that stable name. A missing, renamed or ambiguous selected node fails the whole cycle and preserves current configs. New profiles/nodes are never added automatically.
+Later refresh uses the exact original JSON identity (outbound tag or explicit config remarks), independent of source order. Server UUID/address/port/Reality changes can update under that stable name. A missing, renamed or ambiguous selected node fails the whole cycle and preserves current configs. New profiles/nodes are never added automatically.
 
-The protected source lives at `/opt/etc/routerkit/subscription/source.json` (0600, directory 0700). Redirects do not replace the original retained HTTPS URL with a temporary final URL. The common resolver retains TLS/destination/SSRF and size/time/redirect bounds. Current parser input is raw/Base64 VLESS Reality/TCP or VLESS links in JSON strings, **not a full Xray JSON outbound document**. A landing page requires the protected real-subscription acquisition flow. A static VLESS export cannot refresh.
+The protected source lives at `/opt/etc/routerkit/subscription/source.json` (0600, directory 0700). Redirects do not replace the original retained HTTPS URL with a temporary final URL. The common resolver retains TLS/destination/SSRF and size/time/redirect bounds. Current input is [JSON-only VLESS outbounds/config subscriptions](json-profiles.md), both vnext/flat with preserved supported settings. Old URI/text/Base64 is rejected before enrollment/apply. A landing page requires the protected real-subscription acquisition flow. A static JSON export cannot refresh.
 
 ## Apply, verification and recovery
 

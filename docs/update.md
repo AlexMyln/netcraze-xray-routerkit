@@ -4,6 +4,8 @@
 
 There is no unified `routerkit update` command or panel in this revision. Repository code, Xray binary, installed configs, autostart and the copied subscription worker have separate lifecycles and rollback boundaries. Do not describe a Git pull or successful bootstrap as a completed whole-system update.
 
+See [JSON-only migration](json-profiles.md) before moving an existing vnext installation or copied worker to this revision. Export preserves installed slots/ports; recurring refresh needs a real JSON source. There is no URI/text/Base64 compatibility mode.
+
 ## Read before changing an existing installation
 
 Establish the accepted model/build, literal target `/opt`, management/recovery path, current code/artifact, configured slot/port set, direct overrides, native policy/client scope, autostart and subscription state once. Keep the relevant saved router configuration and private runtime checkpoint. Reuse that evidence unless state changes.

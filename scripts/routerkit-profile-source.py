@@ -54,7 +54,7 @@ class UserCancelled(Exception):
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Acquire or parse VLESS profile payloads and select compatible nodes safely."
+        description="Acquire Xray JSON and select independent VLESS outbounds safely."
     )
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--source-env", metavar="ENV_NAME")
@@ -114,12 +114,7 @@ def consume_environment_payload(name: str) -> str:
 
 def read_payload(args: argparse.Namespace) -> str:
     if args.source_env:
-        if args.consume_source_env:
-            return consume_environment_payload(args.source_env)
-        value = os.environ.get(args.source_env)
-        if value is None:
-            raise CliConfigurationError("Source environment variable is not set.")
-        return value
+        return consume_environment_payload(args.source_env)
     if args.source_file:
         return _read_source_file(args.source_file)
     try:
@@ -134,8 +129,6 @@ def acquire_source_payload(payload: str) -> str:
     if match is None:
         return payload
     scheme = match.group(0)[:-1].lower()
-    if scheme == "vless":
-        return payload
     if scheme == "https":
         resolved = resolve_https_source(normalize_https_source_value(payload))
         return resolved.payload
@@ -148,7 +141,7 @@ def render_text_list(nodes: Sequence[NodeRecord]) -> None:
         summary = safe_node_summary(node, index)
         flow = "vision" if summary["flow"] == "xtls-rprx-vision" else "no flow"
         print(
-            f"{index}. {summary['label']} — reality/tcp — {flow} — port {summary['port']}"
+            f"{index}. {summary['label']} — {summary['security']}/{summary['network']} — {flow}"
         )
 
 
@@ -197,7 +190,7 @@ def render_selection(selection: SelectedNodes, nodes: Sequence[NodeRecord]) -> N
     for role, node in selected:
         index = by_identity[node.canonical_identity]
         summary = safe_node_summary(node, index)
-        print(f"- {role}: {summary['label']} — reality/tcp — port {summary['port']}")
+        print(f"- {role}: {summary['label']} — {summary['security']}/{summary['network']}")
 
 
 def confirm_write() -> bool:

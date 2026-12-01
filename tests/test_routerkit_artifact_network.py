@@ -14,7 +14,7 @@ if str(SCRIPTS) not in sys.path:
 import routerkit_artifact_network as network
 
 
-PINNED = "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-arm64-v8a.zip"
+PINNED = "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-arm64-v8a.zip"
 PUBLIC_ADDRESS = "93.184.216.34"
 
 
@@ -193,7 +193,7 @@ class ArtifactNetworkTests(unittest.TestCase):
         chain = [
             Response(
                 status=302,
-                headers={"Location": "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/{}.zip".format(index)},
+                headers={"Location": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/{}.zip".format(index)},
             )
             for index in range(2)
         ]

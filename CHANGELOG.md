@@ -4,10 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### JSON input and Xray pin
+- Pin official stable Xray v26.11.9 for Linux arm64 with independently verified archive SHA-256; preserve existing bootstrap integrity and binary rollback gates.
+- Replace URI/text/Base64 input and the legacy wizard with bounded JSON-only VLESS outbound/config subscriptions, accepting vnext and flat settings together. Preserve supported TCP/raw, TLS/Reality and XHTTP objects; reject unsupported dependencies and ambiguous identities.
+- Add read-only `migrate-profiles` export of installed JSON, preserving local profile names/slot order/ports. Config installation and copied-worker enrollment/refresh remain separate operations.
+- Use exact JSON identities for recurring bindings; normalize vnext/flat only for enrollment comparison. Old HTTPS VLESS bodies fail before apply. Document RU/EN migration and no new router/hardware acceptance.
+
 ### Documentation
 - Synchronized RU/EN entry points, installation, subscription, maintenance, recovery and troubleshooting with current runtime behavior.
 - Documented separate rollback boundaries, actual profile/FD verification, target execution versus native transport, and copied-worker lifecycle.
-- Added a documentation index and current architecture; separated the planned JSON-only/updater/panel/NetcrazeOS matrix from implemented capabilities and dated hardware evidence.
+- Added a documentation index and current architecture; separated the planned updater/panel/NetcrazeOS matrix from implemented capabilities and dated hardware evidence.
 
 ### Installation and runtime fixes
 - Shared the bounded high-FD socket scanner across core, standalone subscription worker and copied bundle; retained the fail-closed 4096-entry bound.
@@ -19,7 +25,7 @@ All notable changes to this project will be documented in this file.
 - Refresh changes only the existing VLESS outbound fragment after staged Xray validation; loopback listeners, split routing and native client policies are preserved. Post-restart process/listener and HTTPS checks gate acceptance, with a bounded write-ahead rollback journal for interruption recovery.
 - Enrollment can adopt a subscription after a server-port-only change. Reordered nodes retain their slots; missing/ambiguous names fail closed. An unchanged configuration is checked without restarting Xray.
 - Explicit migration with `configure --selection-file` accepts only a protected RouterKit-generated selection with the exact installed profile set and exact current subscription-node parameters, supporting intentional endpoint replacements without fuzzy or index-based enrollment.
-- Shared outbound generation between setup and refresh, and retained strict standard/URL-safe Base64 decoding without newer-Python deprecation output.
+- Shared outbound generation between setup and refresh, and removed URI/Base64 parsing in favor of strict JSON import.
 - Added offline subscription transaction, scheduler installation, copied-worker, signal, recovery and one-profile verifier coverage. Hardware deployment/cron execution remain separate acceptance steps.
 
 ### Security

@@ -48,7 +48,7 @@ def write_opkg(path):
     path.chmod(0o755)
 
 
-def synthetic_archive(path, version="26.3.27", extra=None):
+def synthetic_archive(path, version="26.11.9", extra=None):
     payload = "#!/bin/sh\nprintf '%s\\n' 'Xray {}'\n".format(version).encode("utf-8")
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("xray", payload)
@@ -255,37 +255,37 @@ class ArchiveTests(unittest.TestCase):
 class VersionAndReceiptTests(unittest.TestCase):
     def test_exact_pinned_version_only(self):
         self.assertEqual(
-            apply.validate_version_output(b"Xray 26.3.27\n", "Xray 26.3.27"),
-            "Xray 26.3.27",
+            apply.validate_version_output(b"Xray 26.11.9\n", "Xray 26.11.9"),
+            "Xray 26.11.9",
         )
         self.assertEqual(
             apply.validate_version_output(
-                b"\nXray 26.3.27\nadditional diagnostics\n", "Xray 26.3.27"
+                b"\nXray 26.11.9\nadditional diagnostics\n", "Xray 26.11.9"
             ),
-            "Xray 26.3.27",
+            "Xray 26.11.9",
         )
         for value in (
             b"Xray 26.3.28\n",
-            b"Xray 26.3.27 extra\n",
+            b"Xray 26.11.9 extra\n",
             b"not xray\n",
             b"Xray 26.3.28 (Xray, Penetrates Everything.) d2758a0\n",
-            b"Xray 26.3.270 (Xray, Penetrates Everything.) d2758a0\n",
-            b"Xray 26.3.27 (Xray, Penetrates Everything.)suffix\n",
-            b"Xray 26.3.27 (Xray, Penetrates Everything.) \x00\n",
+            b"Xray 26.11.90 (Xray, Penetrates Everything.) d2758a0\n",
+            b"Xray 26.11.9 (Xray, Penetrates Everything.)suffix\n",
+            b"Xray 26.11.9 (Xray, Penetrates Everything.) \x00\n",
         ):
             with self.subTest(value=value), self.assertRaises(apply.BootstrapApplyError):
-                apply.validate_version_output(value, "Xray 26.3.27")
+                apply.validate_version_output(value, "Xray 26.11.9")
 
     def test_upstream_banner_returns_canonical_version(self):
         for value in (
-            b"Xray 26.3.27 (Xray, Penetrates Everything.)\n",
-            b"Xray 26.3.27 (Xray, Penetrates Everything.) d2758a0 (go1.26.1 linux/arm64)\n",
-            b"Xray 26.3.27 (Xray, Penetrates Everything.) Custom (go1.26.3 linux/arm64)\n",
+            b"Xray 26.11.9 (Xray, Penetrates Everything.)\n",
+            b"Xray 26.11.9 (Xray, Penetrates Everything.) d2758a0 (go1.26.1 linux/arm64)\n",
+            b"Xray 26.11.9 (Xray, Penetrates Everything.) Custom (go1.26.3 linux/arm64)\n",
         ):
             with self.subTest(value=value):
                 self.assertEqual(
-                    apply.validate_version_output(value, "Xray 26.3.27"),
-                    "Xray 26.3.27",
+                    apply.validate_version_output(value, "Xray 26.11.9"),
+                    "Xray 26.11.9",
                 )
 
     def test_receipt_is_deterministic_private_and_contains_no_url(self):
@@ -293,10 +293,10 @@ class VersionAndReceiptTests(unittest.TestCase):
             path = Path(tmp) / "state/bootstrap-state.json"
             receipt = {
                 "schema_version": 1,
-                "release": "v26.3.27",
+                "release": "v26.11.9",
                 "archive_sha256": "a" * 64,
                 "installed_binary_sha256": "b" * 64,
-                "installed_version": "Xray 26.3.27",
+                "installed_version": "Xray 26.11.9",
                 "backup_path": None,
                 "backup_sha256": None,
                 "packages_installed_by_routerkit": [],
@@ -319,7 +319,7 @@ class TransactionIntegrationTests(unittest.TestCase):
             write_executable(root / "sbin/xray", "25.1.30")
         return root
 
-    def make_manifest_and_archive(self, directory, version="26.3.27"):
+    def make_manifest_and_archive(self, directory, version="26.11.9"):
         archive = Path(directory) / "synthetic.zip"
         synthetic_archive(archive, version=version)
         manifest = manifest_data()
@@ -674,7 +674,7 @@ class TransactionIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             target = root / apply.TARGET_RELATIVE_PATH
-            write_executable(target, "26.3.27")
+            write_executable(target, "26.11.9")
             with mock.patch.object(Path, "unlink", side_effect=OSError("synthetic")):
                 with self.assertRaises(apply.BootstrapRollbackError):
                     apply._rollback(

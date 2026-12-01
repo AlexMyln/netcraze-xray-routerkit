@@ -7,7 +7,7 @@
 ## Данные и выполнение
 
 ```text
-защищённый VLESS/HTTPS source
+защищённый JSON/HTTPS source
   -> profile-source resolver/parser и явный выбор
   -> приватный input генератора
   -> 03_inbounds.json + 04_outbounds.json + 05_routing.json
@@ -17,7 +17,7 @@
 
 127.0.0.1 SOCKS -> native Proxy -> native policy -> выбранный зарегистрированный клиент
 
-защищённый регулярный HTTPS source + точные привязки имён узлов
+защищённый регулярный HTTPS source + точные привязки JSON identity
   -> cron worker на роутере -> staged outbound update -> runtime/HTTPS checks
 ```
 
@@ -36,7 +36,7 @@ Owner-only `routerkit.local-endpoints.v1`, создаваемый генерат
 
 ## Профили и граница JSON
 
-Текущий ввод — VLESS Reality через TCP (`raw` нормализуется в TCP), с пустым flow либо `xtls-rprx-vision`. Parser принимает отдельные ссылки, текстовые/Base64-подписки и ссылки внутри JSON-строк. Полный произвольный Xray JSON, XHTTP settings или плоский VLESS settings object не являются форматом импорта этой версии. Генератор использует прежнюю форму `vnext`.
+Текущий ввод — JSON-only: независимые VLESS outbounds, ограниченные Xray configs либо массивы этих документов. Прежний `vnext` и flat settings принимаются вместе. Поддерживаемые settings/streamSettings сохраняются, включая TCP/`raw`, TLS/Reality и XHTTP. Source inbounds/routing/DNS и неподдерживаемые proxy/file dependencies явно отклоняются. Local listeners/rules/bindings принадлежат RouterKit. См. [точную границу и миграцию](../json-profiles.ru.md). URI/text/Base64 и legacy wizard удалены.
 
 Локальных slots от одного до трёх. Общий runtime parser отклоняет неверные/дублирующиеся slots, неподдерживаемые порты и SOCKS не на `127.0.0.1`. Core, autostart, healthcheck и скопированный bundle подписки используют общий FD scanner: до 4096 entries, fail closed при превышении bound либо недоступном ownership evidence. CLI monkeypatch не нужен.
 
