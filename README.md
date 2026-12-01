@@ -273,7 +273,11 @@ python3 scripts/generate-xray-profiles.py \
 python3 scripts/routerkit.py install --generated generated --apply
 ```
 
-7. Start Xray directly:
+Installation validates a full private candidate (including existing extra JSON fragments and persisted direct overrides) before publishing configs/init files. It starts or restarts Xray through the reviewed init script and verifies the process/listeners before the mandatory healthcheck. Autostart remains disabled until a successful healthcheck and explicit enablement. Required direct/profile HTTPS or ownership failures return nonzero for the configured one-to-three-profile set; `PORTS` cannot skip a profile.
+
+Catchable publication/start failures restore previous configs/init modes and, when previously running, recover Xray. Exit 3 means rollback could not be proven. The printed private checkpoint retains old configs, init copies and original modes in `manifest.json`; keep it for manual recovery after an uncatchable interruption or power loss. No automatic power-loss recovery is claimed.
+
+7. An optional later manual start is idempotent:
 
 ```sh
 sh /opt/etc/init.d/S23xray-direct start

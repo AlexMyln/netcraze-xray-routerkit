@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Installation and runtime fixes
+- Shared the bounded high-FD socket scanner across core, standalone subscription worker and copied bundle; retained the fail-closed 4096-entry bound.
+- Healthcheck discovers the actual one-to-three-profile set and fails on process/listener ownership or required HTTPS errors without printing helper output.
+- Stage the complete config directory and persisted routing before validation/publication; restore configs/init state on apply errors, manually start and verify runtime before healthcheck, and keep autostart gated on healthcheck. New backup checkpoints/archives are private.
+
 ### Subscription refresh
 - Added `routerkit subscription configure|run|enable|disable|status`: protected HTTPS source retention, exact node-name bindings and an on-router Entware cron job every two hours.
 - Refresh changes only the existing VLESS outbound fragment after staged Xray validation; loopback listeners, split routing and native client policies are preserved. Post-restart process/listener and HTTPS checks gate acceptance, with a bounded write-ahead rollback journal for interruption recovery.

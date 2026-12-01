@@ -56,6 +56,10 @@ jobs:
           python3 -m py_compile scripts/routerkit.py
           python3 -m py_compile scripts/routerkit-autostart.py
           python3 -m py_compile scripts/routerkit_autostart.py
+          python3 -m py_compile scripts/routerkit_autostart_fd.py
+          python3 -m py_compile scripts/routerkit_runtime_config.py
+          python3 -m py_compile scripts/routerkit_healthcheck.py
+          python3 -m py_compile scripts/routerkit_install.py
           python3 -m py_compile scripts/routerkit_devices.py
           python3 -m py_compile scripts/routerkit-devices.py
           python3 -m py_compile scripts/routerkit_netcraze_plan.py
@@ -93,6 +97,10 @@ jobs:
           python3 -m unittest tests.test_routerkit_netcraze_live_compat -v
           python3 -m unittest tests.test_routerkit_netcraze_live_entrypoint -v
           python3 -m unittest tests.test_routerkit_netcraze_external -v
+
+      - name: Focused installation and healthcheck tests
+        run: |
+          python3 -m unittest tests.test_routerkit_install tests.test_routerkit_healthcheck tests.test_routerkit_autostart_fd -v
 
       - name: Focused autostart tests
         run: |

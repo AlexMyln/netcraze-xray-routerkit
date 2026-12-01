@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from routerkit_autostart import AutostartPaths, verify_runtime
+from routerkit_runtime_config import RuntimeConfigError, profiles_from_document
 from routerkit_private_io import (
     PrivateFileError, ensure_private_directory, read_owner_only_text_file,
     remove_private_file_if_valid, write_private_bytes_atomic,
@@ -52,7 +53,8 @@ CRON = (
 BUNDLE = (
     "routerkit-subscription.py", "routerkit_subscription.py", "routerkit_xray.py",
     "routerkit_private_io.py", "routerkit_profile_source.py",
-    "routerkit_profile_network.py", "routerkit_autostart.py",
+    "routerkit_profile_network.py", "routerkit_autostart.py", "routerkit_autostart_fd.py",
+    "routerkit_runtime_config.py",
 )
 
 
@@ -205,20 +207,12 @@ def active_snapshot(root):
 
 
 def profiles_from_snapshot(snapshot):
-    inbounds = json.loads(snapshot["03_inbounds.json"])["inbounds"]
-    if not isinstance(inbounds, list) or not 1 <= len(inbounds) <= 3:
-        raise SubscriptionError("Expected one to three RouterKit SOCKS profiles.")
-    profiles = []
-    for inbound in inbounds:
-        tag, port = inbound.get("tag", ""), inbound.get("port")
-        if (inbound.get("listen") != "127.0.0.1" or inbound.get("protocol") != "socks"
-                or not re.fullmatch(r"socks-[a-z0-9][a-z0-9_-]{0,63}", tag)
-                or type(port) is not int or port not in PORTS):
-            raise SubscriptionError("Unsupported or non-loopback RouterKit profile.")
-        profiles.append({"name": tag[6:], "port": port})
-    if len({p["name"] for p in profiles}) != len(profiles) or len({p["port"] for p in profiles}) != len(profiles):
-        raise SubscriptionError("Duplicate RouterKit SOCKS profile.")
-    return profiles
+    try:
+        return profiles_from_document(json.loads(snapshot["03_inbounds.json"]))
+    except RuntimeConfigError as exc:
+        raise SubscriptionError(str(exc)) from None
+    except (ValueError, KeyError):
+        raise SubscriptionError("Unsupported RouterKit SOCKS profile configuration.") from None
 
 
 def without_server_port(outbound):

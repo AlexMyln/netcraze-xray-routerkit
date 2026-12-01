@@ -95,7 +95,7 @@ Desired state is kept locally at:
 
 The owner-only file contains no VPN keys or subscription secrets.
 
-A normal `install-xray-direct.sh` first installs freshly generated Xray fragments and then runs an internal `reconcile` when persistent routing state exists. This prevents later setup/regeneration from silently discarding selected local direct overrides.
+A normal `install-xray-direct.sh` applies persisted overrides to an unpublished candidate containing the generated fragments and existing extra JSON files. The complete candidate must pass Xray validation before publication, so rejected configs do not change active routing.
 
 ## Apply safety
 
