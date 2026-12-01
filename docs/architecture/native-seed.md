@@ -2,6 +2,14 @@
 
 [Русский](native-seed.ru.md) · [Desktop architecture](desktop-installer.md)
 
+[Offline provisioning tooling](../install-bundle-provisioning.md) now supplies
+prepare → external signature → assemble → verify. It reconstructs all seed
+entries from the pinned installer/IPKs and app-bound bootstrap/runtime source.
+No private-key interface exists. Empty acceptance supports synthetic verification
+only; the build boundary rejects it before embedding any authority. Default
+public artifacts remain unprovisioned. The accepted-hardware binary path and
+production key custody/publication remain untested/unperformed here.
+
 This continuation of 6.1 implements typed native primitives, an offline seed
 builder, purpose-separated Ed25519 verification and a narrow target first-run
 service. `NativeStages` now connects these owners to the Qt wizard, including

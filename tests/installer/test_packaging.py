@@ -71,6 +71,14 @@ class PayloadTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "ARTIFACT_"):
                     build.audit(root)
 
+    def test_default_preview_cannot_publish_an_authority_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / '_internal/provisioning').mkdir(parents=True)
+            (root / '_internal/install-bundle.json').write_text(json.dumps({'production_provisioned': False}))
+            with self.assertRaisesRegex(RuntimeError, 'ARTIFACT_UNPROVISIONED_AUTHORITY_REJECTED'):
+                build.audit(root)
+
 
 @unittest.skipUnless(AVAILABLE, "PyInstaller is supplied by desktop build CI")
 class ArchiveTests(unittest.TestCase):

@@ -127,3 +127,6 @@ adopted recovery, native и HTTPS-панели. Точные границы оп
 [архитектуре](architecture/desktop-installer.ru.md).
 
 Продолжение native/seed в source: [контракт и открытые gates](architecture/native-seed.ru.md).
+[Offline provisioning tooling](install-bundle-provisioning.ru.md) готовит точный
+request для внешней подписи, проверяет и собирает app data. Production-ключи не
+создаются; пустое hardware acceptance по-прежнему запрещает provisioning binary.

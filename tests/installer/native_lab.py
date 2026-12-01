@@ -11,6 +11,7 @@ from email.policy import default
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
+import importlib.util
 import ipaddress
 import json
 from pathlib import Path
@@ -42,8 +43,10 @@ except ImportError:
 
 ROLES = {'wan': [{'id': 'PPPoE0', 'type': 'PPPoE'}], 'lan': [{'id': 'Bridge0', 'type': 'Bridge'}],
          'wifi': [{'id': 'WifiMaster0/AccessPoint0', 'type': 'AccessPoint'}]}
-OPERATIONS = ('snapshot', 'checkpoint', 'components', 'components-commit', 'initialize-ext4', 'seed-upload',
-              'opkg-activate', 'seed-enroll', 'runtime-initrc', 'runtime-reboot')
+OPERATIONS = native_schema.OPERATIONS
+_spec = importlib.util.spec_from_file_location('provision_tooling', ROOT / 'desktop/packaging/provision.py')
+provision = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(provision)
 
 
 class SyntheticSeed(seed.VerifiedSeed):
@@ -55,9 +58,8 @@ class SyntheticSeed(seed.VerifiedSeed):
     evidence = 'synthetic'
 
     def eligible(self, exact, operation):
-        firmware = {k: exact[k] for k in native_schema.FIRMWARE}
-        seed.need(exact == TARGET and {'target': firmware, 'operation': operation, 'evidence': 'synthetic'}
-                  in self.metadata['acceptance'], 'EXACT_FIRMWARE_ACCEPTANCE_REQUIRED')
+        seed.need(exact == TARGET and self.metadata['acceptance'] == [] and operation in OPERATIONS,
+                  'EXACT_FIRMWARE_ACCEPTANCE_REQUIRED')
 
 
 def tgz(files):
@@ -67,8 +69,10 @@ def tgz(files):
 def fixture(root):
     """A complete, coherent synthetic seed/capsule, signed by private temp keys."""
     root = Path(root)
-    app, bundle = root / 'app', root / 'bundle'
-    (app / 'provisioning').mkdir(parents=True, mode=0o700)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    Store(root)
+    app, bundle = root / 'app-input', root / 'bundle'
+    app.mkdir(parents=True, mode=0o700)
     (app / 'public-runtime/manifests').mkdir(parents=True, mode=0o700)
     (app / 'public-runtime/scripts').mkdir(mode=0o700)
     bundle.mkdir(mode=0o700)
@@ -118,24 +122,34 @@ def fixture(root):
     capsule = {'release.json': metadata, 'release.sig': runtime_key.sign(metadata), 'trust.json': trust, 'routerkit.tar': archive.getvalue()}
     scripts = {p.name: p.read_bytes() for p in (ROOT / 'desktop/seed').iterdir() if p.is_file()}
     payload = seed.build(lock, {record['sha256']: ipk, lock['installer']['sha256']: initial}, scripts, public, capsule, source)
-    files = seed.members(payload)
     firmware = {k: TARGET[k] for k in native_schema.FIRMWARE}
-    value = {'schema': 'routerkit.seed.v2', 'key_id': 'ephemeral', 'source_commit': source, 'target': 'linux-arm64',
-        'archive': {'sha256': seed.sha(payload), 'size': len(payload)}, 'lock_sha256': seed.sha(seed.encode(lock)),
-        'files': {n: {'kind': k, 'sha256': seed.sha(d), 'target': t, 'mode': m} for n, (k, d, t, m) in files.items()},
-        'acceptance': [{'target': firmware, 'operation': op, 'evidence': 'synthetic'} for op in OPERATIONS],
-        'native_contract': {'schema': 'routerkit.native-contract.v1', 'firmware': firmware, 'roles': ROLES}}
-    manifest = seed.encode(value)
-    (bundle / 'seed.json').write_bytes(manifest)
-    (bundle / 'seed.sig').write_bytes(key.sign(seed.DOMAIN + manifest))
-    (bundle / 'seed.tar.gz').write_bytes(payload)
-    (app / 'install-bundle.json').write_bytes(seed.encode({'source_commit': source}))
-    (app / 'public-runtime/manifests/entware-seed.json').write_bytes(seed.encode(lock))
-    (app / 'public-runtime/manifests/xray-artifacts.json').write_bytes(public['manifests/xray-artifacts.json'])
-    (app / 'public-runtime/scripts/routerkit_control.py').write_bytes(public['scripts/routerkit_control.py'])
-    (app / 'provisioning/seed-authority.json').write_bytes(seed.encode({'schema': 'routerkit.seed-authority.v1',
-        'source_commit': source, 'lock_sha256': value['lock_sha256'], 'runtime_fingerprint': seed.sha(der),
-        'keys': {'ephemeral': key.public_key().public_bytes_raw().hex()}}))
+    contract = {'schema': 'routerkit.native-contract.v1', 'firmware': firmware, 'roles': ROLES}
+    config = {'schema': 'routerkit.seed-authority.v1', 'source_commit': source,
+        'lock_sha256': seed.sha(seed.encode(lock)), 'runtime_fingerprint': seed.sha(der),
+        'keys': {'ephemeral': key.public_key().public_bytes_raw().hex()}}
+    public['manifests/entware-seed.json'] = seed.encode(lock)
+    app_records = {}
+    for name, data in public.items():
+        path = app / 'public-runtime' / name
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.write_bytes(data)
+        app_records[name] = {'sha256': seed.sha(data), 'size': len(data)}
+    (app / 'install-bundle.json').write_bytes(seed.encode({'schema': 'routerkit.install-bundle.v1',
+        'source_commit': source, 'target': 'linux-arm64', 'source_format': 'json', 'production_provisioned': False,
+        'public_runtime': app_records, 'xray_manifest_sha256': seed.sha(public['manifests/xray-artifacts.json']),
+        'seed_bootstrap': {n: {'sha256': seed.sha(b), 'size': len(b)} for n, b in scripts.items()}}))
+    (app / 'seed-bootstrap').mkdir(mode=0o700)
+    for name, data in scripts.items():
+        (app / 'seed-bootstrap' / name).write_bytes(data)
+    (root / 'unsigned-seed.tar.gz').write_bytes(payload)
+    (root / 'installer.tar.gz').write_bytes(initial)
+    provision.prepare(app, root / 'unsigned-seed.tar.gz', config, 'ephemeral', contract, [], root / 'request', installer=root / 'installer.tar.gz')
+    # External signer model: only this test owns the ephemeral private key. The
+    # actual tooling receives public pins and a detached signature, never a key.
+    (root / 'external-seed.sig').write_bytes(key.sign((root / 'request/signing-input.bin').read_bytes()))
+    provision.assemble(root / 'request', root / 'external-seed.sig', app, config, root / 'app')
+    for name in ('seed.json', 'seed.sig', 'seed.tar.gz'):
+        (bundle / name).write_bytes((root / 'app/provisioning/bundle' / name).read_bytes())
     for path in root.rglob('*'):
         if path.is_file():
             path.chmod(0o600)

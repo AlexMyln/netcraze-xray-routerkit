@@ -2,6 +2,14 @@
 
 [English](native-seed.md) · [Архитектура GUI](desktop-installer.ru.md)
 
+[Offline provisioning tooling](../install-bundle-provisioning.ru.md) реализует
+prepare → external signature → assemble → verify и воспроизводит seed entries
+из pinned installer/IPKs и app-bound bootstrap/runtime source. Интерфейса
+приватного ключа нет. Пустое acceptance допускает только synthetic verification;
+build boundary отвергает его до встраивания authority. Публичные artifacts
+остаются unprovisioned. Ветка binary с настоящим hardware acceptance, production
+key custody и publication здесь не испытываются и не выполняются.
+
 Продолжение 6.1 добавляет typed native operations, сборщик offline seed,
 Ed25519-проверку с отдельным назначением подписи и узкий target first-run сервис.
 Публичный GUI по-прежнему выполняет на настоящем роутере **только диагностику**.

@@ -52,11 +52,19 @@ def load_bundle(directory=None, *, release_root=None):
 
 def validate_payload(seed, config, public):
     """Before confirmation/format: complete seed closure and standard runtime owner."""
-    from routerkit_seed import members, ipk, checked
+    from routerkit_seed import members, ipk, checked, BOOTSTRAP_PATHS
     import routerkit_package_schema as package
     from cryptography.hazmat.primitives.serialization import load_der_public_key
     from cryptography.exceptions import InvalidSignature
     files = members(seed.data)
+    app = load(read(public.parent / 'install-bundle.json', 128 * 1024))
+    bootstrap = app.get('seed_bootstrap')
+    require(isinstance(bootstrap, dict) and set(bootstrap) == set(BOOTSTRAP_PATHS), 'INSTALL_SEED_BOOTSTRAP_PIN_REQUIRED')
+    for name, target in BOOTSTRAP_PATHS.items():
+        data = read(public.parent / 'seed-bootstrap' / name, package.MAX_FILE)
+        require(bootstrap[name] == {'sha256': sha(data), 'size': len(data)}
+                and target in files and files[target][0] == 'file' and files[target][1] == data,
+                'INSTALL_SEED_BOOTSTRAP_CHANGED')
     required = {"bin/busybox", "bin/opkg", "bin/sh", "bin/ndmc", "lib/ld-2.27.so", "etc/initrc",
         "etc/init.d/S21routerkit-seed", "etc/routerkit-seed/start", "etc/routerkit-seed/install.sh",
         "etc/routerkit-seed/finish.py", "lib/routerkit-seed/runtime/scripts/routerkit_seed_service.py"}

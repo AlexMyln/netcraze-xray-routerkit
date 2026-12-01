@@ -18,6 +18,8 @@ import urllib.request
 MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_EXPANDED = 192 * 1024 * 1024
 DOMAIN = b"RouterKit offline seed v1\x00"
+BOOTSTRAP_PATHS = {name: 'etc/routerkit-seed/' + name for name in ('start', 'install.sh', 'finish.py')}
+BOOTSTRAP_PATHS.update({'ndmc': 'bin/ndmc', 'initrc': 'etc/initrc', 'S21routerkit-seed': 'etc/init.d/S21routerkit-seed'})
 
 
 class SeedError(Exception):

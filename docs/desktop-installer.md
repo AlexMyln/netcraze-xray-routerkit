@@ -129,3 +129,6 @@ runtime/install/health, adopted recovery, native and HTTPS panel coverage.
 See the [architecture](architecture/desktop-installer.md) for precise boundaries.
 
 Native/seed source continuation: [contract and remaining gates](architecture/native-seed.md).
+Maintainer [offline provisioning tooling](install-bundle-provisioning.md) prepares
+exact external signing requests and verifies/assembles app data. No production
+key is created; empty hardware acceptance still blocks executable provisioning.

@@ -40,6 +40,16 @@ jobs:
           if rg 'not found' /tmp/qt-xcb-deps; then exit 1; fi
       - name: Public data guard
         run: python scripts/check_public_data.py
+      - name: Windows offline provisioning CLI with private ephemeral signer
+        if: runner.os == 'Windows'
+        env:
+          PYTHONPATH: desktop;scripts
+        run: python -m unittest tests.installer.test_bundle_tooling -v
+      - name: Linux offline provisioning CLI with private ephemeral signer
+        if: runner.os == 'Linux'
+        env:
+          PYTHONPATH: desktop:scripts
+        run: python -m unittest tests.installer.test_bundle_tooling -v
       - name: Windows core and real Qt interactions
         if: runner.os == 'Windows'
         timeout-minutes: 5

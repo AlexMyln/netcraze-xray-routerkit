@@ -9,6 +9,8 @@ from .errors import require
 
 REQUIRED = ("opkg", "ext", "ext-utils", "proxy")
 FIRMWARE = ("model", "title", "release", "firmware_release", "sandbox", "arch")
+OPERATIONS = ("snapshot", "checkpoint", "components", "components-commit", "initialize-ext4", "seed-upload",
+              "opkg-activate", "seed-enroll", "runtime-initrc", "runtime-reboot")
 
 
 def text(value, code="NATIVE_SCHEMA_UNPROVEN"):
