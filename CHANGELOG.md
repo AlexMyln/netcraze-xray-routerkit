@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Package update backend
+- Add secret-safe check/plan/apply/status/rollback and one-time accepted-runtime adoption, with authenticated Ed25519 release metadata and a deterministic unsigned package builder.
+- Keep frozen recovery ABI separate from immutable runtime generations; journal and restore the complete accepted tuple before importing active code or normal boot startup.
+- Share writer exclusion across install/bootstrap/routing/autostart/subscription; prove old epoch exit before executable replacement and new epoch/listeners/direct/all-profile HTTPS before commit.
+- Preserve JSON slots/config fragments/direct/source bindings and accepted init/cron modes; bound retained generations, refuse drift and retain UNPROVEN checkpoints. No production authority/channel/package publication, panel or new hardware acceptance.
+
 ### JSON input and Xray pin
 - Pin official stable Xray v26.11.9 for Linux arm64 with independently verified archive SHA-256; preserve existing bootstrap integrity and binary rollback gates.
 - Replace URI/text/Base64 input and the legacy wizard with bounded JSON-only VLESS outbound/config subscriptions, accepting vnext and flat settings together. Preserve supported TCP/raw, TLS/Reality and XHTTP objects; reject unsupported dependencies and ambiguous identities.

@@ -213,7 +213,8 @@ original modes. Catchable apply failures attempt verified recovery; exit `3`
 means rollback is unproven, including an attempted start without PID cleanup
 proof. Preserve the checkpoint and management path. Install has no automatic
 whole-install power-loss/boot recovery. Subscription's separate single-generation
-journal is recovered on its next worker run, not by a general updater.
+journal is recovered on its next worker run. Adopted package updates have a separate
+full-tuple journal and frozen pre-import/boot recovery; do not mix these scopes.
 
 Never restore a whole startup configuration from a different hardware model.
 
@@ -398,8 +399,14 @@ outbounds/config subscriptions with both legacy `vnext` and flat settings,
 preserving supported TCP/raw, TLS/Reality and XHTTP JSON. Unsupported
 inbound/routing/DNS/proxy/file dependencies fail closed; see
 [JSON boundary and migration](docs/json-profiles.md). URI/text/Base64 and the
-legacy wizard are removed. The combined updater and Entware panel in
-[the roadmap](docs/roadmap.md) remain planned work, not available commands.
+legacy wizard are removed. The package updater backend is implemented; use
+[its transaction contract](docs/architecture/update-transaction.md) and
+`update check|plan|apply|status|rollback`. One-time `update adopt` installs the
+frozen entrypoints for an existing accepted runtime. Check/plan must not execute
+target code or write `/opt`; runtime mutation requires the accepted root/USB EXT4/arm64
+target and trusted prerequisites. Never bypass signatures, exact pins, shared writer
+lock or durable recovery. No production trust/channel/package is provisioned by
+source/CI readiness. The Entware panel in [the roadmap](docs/roadmap.md) remains planned.
 A checkout refresh does not update an already copied subscription worker;
 explicit `subscription enable --yes` performs refresh/verification and installs
 that compatible bundle. Subscription source enrollment/scheduling is not

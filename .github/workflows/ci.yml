@@ -54,6 +54,7 @@ jobs:
           python3 -m py_compile scripts/routerkit-bootstrap.py
           python3 -m py_compile scripts/routerkit_artifact_network.py
           python3 -m py_compile scripts/routerkit_bootstrap_apply.py
+          python3 -m py_compile scripts/routerkit_control.py scripts/routerkit_mutation.py scripts/routerkit_package.py scripts/routerkit_update.py scripts/routerkit_update_candidate.py
           python3 -m py_compile scripts/routerkit.py
           python3 -m py_compile scripts/routerkit-autostart.py
           python3 -m py_compile scripts/routerkit_autostart.py
@@ -98,6 +99,9 @@ jobs:
           python3 -m unittest tests.test_routerkit_netcraze_live_compat -v
           python3 -m unittest tests.test_routerkit_netcraze_live_entrypoint -v
           python3 -m unittest tests.test_routerkit_netcraze_external -v
+
+      - name: Package signatures and interruption recovery
+        run: python3 -m unittest tests.test_routerkit_update -v
 
       - name: Focused installation and healthcheck tests
         run: |
@@ -211,3 +215,4 @@ jobs:
           python -m unittest tests.test_routerkit_profile_network.DestinationPolicyTests -v
           python -m unittest tests.test_routerkit_artifact_network -v
           python -m unittest tests.test_check_public_data -v
+          python -m unittest tests.test_routerkit_update -v

@@ -19,7 +19,7 @@ RouterKit installs and operates Xray client profiles on supported Netcraze/Keene
 | Subscription refresh | Separate opt-in HTTPS worker on the router every two hours, with exact JSON-identity bindings |
 | Installation | Validate a full unpublished candidate, publish configs/init, start or restart Xray, verify runtime, then run healthcheck |
 | Client routing | Native Proxy → native policy → explicitly selected registered client; SOCKS alone does not route a client |
-| Updates | Separate repository, binary, config and worker operations; no unified RouterKit updater or panel yet |
+| Updates | Authenticated package updater backend + durable tuple recovery; no production channel/panel or new hardware acceptance yet |
 
 [JSON input and migration](docs/json-profiles.md) defines supported full-config boundaries, exact identities and one-step export of installed JSON. URI/text/Base64 inputs and the old wizard are removed. Unsupported DNS/routing/proxy/file dependencies fail closed; local slots, loopback listeners and native bindings remain RouterKit-owned.
 

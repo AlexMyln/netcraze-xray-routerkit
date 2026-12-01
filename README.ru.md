@@ -19,7 +19,7 @@ RouterKit устанавливает и обслуживает клиентск�
 | Обновление подписки | Отдельно включаемый HTTPS worker на роутере каждые два часа, с точными привязками по именам узлов |
 | Установка | Проверка полного неопубликованного candidate, публикация configs/init, start/restart Xray, проверка runtime, затем healthcheck |
 | Клиентский маршрут | Штатный Proxy → штатная policy → явно выбранный зарегистрированный клиент; одного SOCKS недостаточно |
-| Обновления | Раздельные операции с исходниками, binary, конфигами и worker; общего updater RouterKit и панели пока нет |
+| Обновления | Package updater backend с подписью и durable tuple recovery; production channel/панель и новая аппаратная приёмка ещё отсутствуют |
 
 [JSON-ввод и миграция](docs/json-profiles.ru.md) определяет full-config boundary, точные identity и экспорт установленного JSON за один переход. URI/text/Base64 и старый wizard удалены. Неподдерживаемые DNS/routing/proxy/file dependencies дают отказ; slots, loopback listeners и native bindings остаются под управлением RouterKit.
 

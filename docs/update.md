@@ -2,7 +2,68 @@
 
 [Русский](update.ru.md) · [Architecture and limits](architecture/overview.md) · [Recovery](restore.md)
 
-There is no unified `routerkit update` command or panel in this revision. Repository code, Xray binary, installed configs, autostart and the copied subscription worker have separate lifecycles and rollback boundaries. Do not describe a Git pull or successful bootstrap as a completed whole-system update.
+`routerkit update check|plan|apply|status|rollback` now shares one deterministic
+package backend. It is source/CI functionality: no production trust key, signed
+channel or production package is published by this implementation. The light
+panel remains planned. `TRUST_NOT_CONFIGURED` is the honest default.
+
+## Package update path
+
+On an existing accepted install, one-time `python3 scripts/routerkit.py update
+adopt --device /dev/sda1 --yes` installs the frozen entrypoints from the reviewed
+source (replace the example partition with the explicitly identified USB target).
+Adoption requires current pinned Xray, compatible installed JSON and a verified
+running service. It is not a clean Xray installer; normal setup runs first.
+It records local version/sequence zero until a signed package is accepted.
+Prerequisites include trusted Entware Python, curl, opkg and OpenSSL with Ed25519
+`pkeyutl -rawin` support. Install these separately; the updater does not replace
+its interpreter or silently install packages during a transaction.
+
+After an authority is explicitly provisioned out of band, ordinary on-router use
+requires neither Git nor a source checkout:
+
+```sh
+routerkit update check
+routerkit update plan
+routerkit update apply
+routerkit update status
+routerkit update rollback --yes
+```
+
+Apply/rollback each ask once; use `--yes` for an already-approved invocation.
+Every command returns a secret-safe `routerkit.update-status.v1` JSON result.
+Check/plan write only temporary acquisition files and execute no candidate code.
+On a workstation, `--trust-file` selects an explicitly trusted public anchor;
+apply uses only the target's installed trust record. `--metadata-file`,
+`--signature-file`, `--package-file` and `--xray-archive` allow protected/prestaged
+inputs without changing signature/hash gates. Nothing automatically trusts an
+adjacent checksum or chooses arbitrary upstream latest.
+
+See [layout, signature schema, lock, durability ordering and recovery](architecture/update-transaction.md).
+`JSON_SOURCE_HANDOFF` requires a protected compatible JSON source/exact bindings
+before cutover. `UNPROVEN` / exit 3 preserves the private checkpoint; use the
+stable recovery entrypoint, not partial manual restoration. No update changes
+native assignments, Default, DNS, Wi-Fi or firewall. Accepted disabled autostart
+and cron remain disabled. New hardware/reboot proof is still required.
+
+## Build an unsigned package for review
+
+From a clean reviewed source checkout, choose the reviewed numeric version,
+monotonic sequence, expiry epoch and future exact release-asset URL, then invoke
+`python3 scripts/routerkit_package.py --output <private-temporary-directory>
+--version <version> --sequence <sequence> --expires <epoch> --package-url <url>`.
+The builder emits deterministic `routerkit.tar` and unsigned `release.json`;
+all public runtime contents are scanned. External authority signs the exact
+metadata bytes with Ed25519 and publishes the package/metadata/signature only in
+the later release stage. Build never creates a private key, trusts a new key,
+publishes assets or schedules unattended apply. Source/CI checks and actual
+published trust/hardware acceptance are separate gates.
+
+## Existing layer-specific maintenance
+
+The commands below retain their narrower lifecycles. A checkout refresh or
+standalone binary bootstrap is not a completed package transaction.
+
 
 See [JSON-only migration](json-profiles.md) before moving an existing vnext installation or copied worker to this revision. Export preserves installed slots/ports; recurring refresh needs a real JSON source. There is no URI/text/Base64 compatibility mode.
 
@@ -67,9 +128,12 @@ After failure, inspect the named stage and checkpoint. Completed install plus fa
 
 ## Xray binary
 
+An adopted runtime rejects standalone `bootstrap --apply`; use the package transaction to preserve its accepted binary/code record.
+
+
 `bootstrap` plans the repository pin. `bootstrap --apply` installs/replaces that pin with architecture/opkg/HTTPS/hash/version/extraction gates and binary backup/rollback. It does not select the newest upstream release, stop/restart an existing service, validate existing configs against the new runtime, or perform end-to-end acceptance. An old process can keep using an old executable after a path replacement.
 
-Do not replace the binary path beneath an unverified running process. Plan and prove a reviewed stop/epoch exit before replacement, preserving the binary/config recovery tuple and management. For an existing service, plan an explicit maintenance window and the binary/config/runtime recovery sequence before any replacement; use the detailed [bootstrap contract](architecture/bootstrap-execution-model.md) and [artifact pin](xray-artifact-pin.md). Do not use standalone binary success as update completion. The future combined update design is in the [roadmap](roadmap.md), not an available command.
+Do not replace the binary path beneath an unverified running process. Plan and prove a reviewed stop/epoch exit before replacement, preserving the binary/config recovery tuple and management. For an existing service, plan an explicit maintenance window and the binary/config/runtime recovery sequence before any replacement; use the detailed [bootstrap contract](architecture/bootstrap-execution-model.md) and [artifact pin](xray-artifact-pin.md). Do not use standalone binary success as update completion. The guarded package path is described above; standalone bootstrap retains its narrower boundary.
 
 ## Acceptance and rollback
 
