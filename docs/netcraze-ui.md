@@ -1,5 +1,10 @@
 # Netcraze/Keenetic native Proxy and per-device policies
 
+[Русский](netcraze-ui.ru.md) · [Documentation](README.md)
+
+The object model below applies to native CLI/RCI and explicitly chosen human UI work. Agents must use RouterKit planners/verifiers and supported programmatic transport; Web UI is not an automatic fallback. Read relevant running/saved state, apply only the resolved delta, verify read-back before save, then verify saved state and real client traffic.
+
+
 RouterKit creates local SOCKS endpoints, but those endpoints **do not route client devices by themselves**.
 
 Use the native router chain:
@@ -105,3 +110,5 @@ Then verify native router state:
 For each assigned client, inspect active policy sessions/counters and real response traffic when the router exposes that evidence.
 
 If PID/executable identity, loopback listener ownership, and real SOCKS/HTTPS traffic independently prove a healthy RouterKit runtime while one diagnostic verifier has a known false-negative, track the tooling defect separately rather than declaring the VPN service down.
+
+Real selected-client acceptance requires domain DNS and HTTPS through the intended policy. An IP-only or router-side SOCKS check is insufficient; deliberate direct overrides may keep some destinations direct. Missing client-probe transport remains a named pending handoff.

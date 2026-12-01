@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Documentation
+- Synchronized RU/EN entry points, installation, subscription, maintenance, recovery and troubleshooting with current runtime behavior.
+- Documented separate rollback boundaries, actual profile/FD verification, target execution versus native transport, and copied-worker lifecycle.
+- Added a documentation index and current architecture; separated the planned JSON-only/updater/panel/NetcrazeOS matrix from implemented capabilities and dated hardware evidence.
+
 ### Installation and runtime fixes
 - Shared the bounded high-FD socket scanner across core, standalone subscription worker and copied bundle; retained the fail-closed 4096-entry bound.
 - Healthcheck discovers the actual one-to-three-profile set and fails on process/listener ownership or required HTTPS errors without printing helper output.

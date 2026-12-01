@@ -1,59 +1,37 @@
 # Область работы установщика
 
-Планируемый guided installer — это one-command core setup, а не установщик “с голого роутера”.
+[English](installer-scope.md) · [Guided installer](guided-installer.ru.md)
 
-## Предварительные условия
+Текущий guided setup подготавливает Xray profiles и явно применяет runtime changes. Полная установка для выбранных устройств — отдельный ограниченный scope `live-install`; он может остановиться на именованном transport/operator handoff.
 
-Перед запуском guided installer на роутере уже должны быть:
+## Необходимое состояние target
 
-- модель и прошивка, проходящие статические gates из [аудита совместимости платформ](hardware/platform-compatibility.ru.md); strong static candidate не является заявлением о hardware validation;
-- Entware/OPKG на USB-накопителе;
-- завершённая официальная activation Entware с доступным `/opt`;
-- рабочий SSH-доступ в Entware shell;
-- доступный для записи каталог `/opt/etc/xray/configs`;
-- Python 3 для запуска RouterKit.
+- Поддерживаемый architecture/storage path из датированного [аудита совместимости](hardware/platform-compatibility.ru.md), с проверкой target model/build для разрешённой операции.
+- Предназначенный внешний EXT4-накопитель read-write под literal `/opt`; обычного каталога недостаточно.
+- Официально активированный Entware, доверенный `/opt`-scoped `opkg`, Python и разрешённый shell-capable transport на роутере.
+- Рабочая обычная сеть и доступный recovery path.
+- Native Proxy client component, если требуется per-device routing.
 
-## Что входит в область работы guided installer
+Static candidate не является аппаратной приёмкой. Native-only MCP/RMM не запускает Entware helpers; `--transport external` не превращает `/opt` рабочей станции в target.
 
-Установщик может:
+## Реализованные границы
 
-- выполнить preflight checks;
-- проверить, что он запущен на Entware/Linux, а не на macOS/Windows;
-- проверить `/opt`, `/opt/sbin/xray` и каталоги конфигов;
-- принять subscription URLs через скрытый ввод или environment variables;
-- извлечь VLESS Reality/TCP ноды и показать их с маскировкой секретов;
-- сгенерировать Xray config fragments;
-- с явным `setup --apply --bootstrap-apply` установить фиксированный набор prerequisites и установить либо transactionally заменить manifest-pinned Xray binary;
-- установить `S23xray-direct`;
-- оставить `S24xray` выключенным;
-- выполнить healthcheck;
-- с явным `setup --apply --enable-autostart` или `install --apply --enable-autostart` включить только `S23xray-direct` после healthcheck и строгой runtime verification;
-- с явным `setup --discover-devices` запустить read-only fixture-first device discovery и optional no-write selection после strict planning;
-- с явными `setup --plan-netcraze --netcraze-state-file PATH` запустить consistency-validated fixture-first preview connections/policies/optional assignment с plan-bound desired inputs и exact source snapshot, отвергать invalid selected-device identity и требовать exact POSIX `0700` для private generation directory; при сочетании с apply явно сообщить, что все Netcraze actions исключены;
-- предоставить отдельный offline hardware-canary validator, machine-readable phase/evidence contracts, runbook и checklist для ограниченного окна #16; этот development/operator workflow не является частью setup;
-- вывести точные шаги для Web UI proxy connections и policies.
+| Операция | Scope |
+|---|---|
+| `setup` | Проверка source/reuse, явный выбор, private generation, strict plan |
+| `setup --apply` | Подтверждённые preflight → backup → staged configs/init → runtime start/verification → healthcheck |
+| `--bootstrap-apply` вместе с setup apply | Дополнительная pinned binary/package transaction до preflight |
+| `--enable-autostart` вместе с apply | Дополнительная проверенная enable transaction только после успешного healthcheck |
+| `subscription configure/enable` | Отдельный opt-in HTTPS source, точные bindings, скопированный worker и cron |
+| Discovery/native plan/simulation | Защищённый input и детерминированное no-write planning |
+| `live-install` | Runtime locus, native transport/evidence, typed prerequisite/reboot handoffs, финальные gates выбранного клиента |
 
-## Что не входит в первую версию guided installer
+Installer сохраняет дополнительные fragments и persistent direct overrides в полном candidate. Публикация configs/init идёт после validation. Target architecture/root/storage gate выполняется до первой lock/checkpoint write даже при пропуске внешнего preflight. Install и subscription используют общий worker lock; общего lock всех команд RouterKit пока нет.
 
-Первая версия не будет:
+## Отдельные prerequisites и будущие работы
 
-- форматировать USB-накопители;
-- устанавливать компоненты прошивки Netcraze/Keenetic;
-- устанавливать Entware/OPKG с нуля;
-- слепо скачивать и устанавливать Xray из непроверенных источников;
-- перезапускать services вне явной autostart transaction, доказывать reboot persistence или вызывать `xkeen -start`;
-- автоматически кликать Web UI;
-- менять default policy роутера;
-- назначать discovered devices на policies до #15;
-- вызывать hardware-canary packet из normal `routerkit setup` или считать offline readiness hardware proof;
-- по умолчанию активно сканировать LAN;
-- создавать TPROXY/REDIRECT/firewall rules;
-- публиковать или хранить реальные секреты.
+Setup не форматирует накопитель, не активирует Entware, не устанавливает firmware/components, не создаёт native policies, не назначает клиентов, не выполняет reboot и не доказывает client traffic. Prerequisites полной установки разрешаются через принятый native management flow в [live-install](live-install-runbook.ru.md).
 
-## Почему
+RouterKit не заменяет native mechanism прозрачными firewall rules или неявными browser clicks. Web UI instructions — явный выбор человека, а не автоматический fallback агента. Изменение Default и назначения целого segment требуют явного scope.
 
-Подготовка USB, установка Entware, компоненты прошивки и назначение Web UI policies зависят от модели, прошивки и конкретной домашней сети. Эти шаги могут быть разрушительными, если автоматизировать их вслепую.
-
-Установщик должен fail closed: если prerequisites не выполнены, он должен остановиться, а не угадывать. Package additions явного bootstrap могут остаться, а Xray replacement имеет отдельную проверенную границу backup/rollback. Autostart enable не является шагом firewall, Web UI, policy, default-policy, device-discovery или reboot validation. Fixture-first device discovery и offline план #15 не являются policy или assignment write. Hardware validation остаётся в #16.
-
-Текущий bootstrap принимает только Linux `aarch64`/`arm64` и pinned artifact `Xray-linux-arm64-v8a.zip`. Наличия USB-порта недостаточно: модель должна поддерживать USB-накопитель общего назначения, постоянный EXT4 volume и официальную активацию Entware/OPKG под `/opt`. Main и Preview — отдельные firmware tracks; нельзя выводить точную build string из marketing version или считать Preview базовой Main-версией.
+Общий updater RouterKit/Xray, JSON-only import/migration и панель остаются [планом](roadmap.ru.md). Границы отката binary, configs, subscription и autostart раздельные. Packages могут остаться; поздняя ошибка healthcheck не отменяет установленный candidate. См. [архитектуру](architecture/overview.ru.md) и [восстановление](restore.ru.md).

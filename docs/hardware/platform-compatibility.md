@@ -2,6 +2,8 @@
 
 Reviewed: **2026-08-23**. Machine-readable source: [`hardware/routerkit-platform-compatibility.v1.json`](../../hardware/routerkit-platform-compatibility.v1.json).
 
+**Dated static snapshot:** catalog counts, implementation milestones and `not_hardware_tested` labels below describe this review, not current blanket support. Later bounded NC-3812 evidence is listed in [current architecture](../architecture/overview.md#compatibility-evidence); it does not mutate this manifest or prove every newer firmware.
+
 ## 1. Scope and meaning of compatibility
 
 This is the public-source platform gate for RouterKit. It starts from the complete current Netcraze router catalog, the current Keenetic catalog filtered only after inventory for plausible USB/package-capable routers, and a bounded recent used-market set. A favorable class means only that documented static prerequisites line up. It never authorizes router access, installation, policy writes, or a hardware claim.

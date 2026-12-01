@@ -1,5 +1,8 @@
 # RouterKit live installation runbook
 
+[Русский](live-install-runbook.ru.md) · [Current architecture](architecture/overview.md)
+
+
 This runbook is the **short production path** for an operator or AI/automation agent installing RouterKit on a supported Netcraze/Keenetic-style router.
 
 Read and obey the repository-root [`AGENTS.md`](../AGENTS.md) first. That file is normative for agent behavior. This runbook turns those rules into an installation sequence.
@@ -166,6 +169,10 @@ Browser/Web UI is not a fallback.
 In `local-router`, the install stage still delegates to `install-xray-direct.sh`; therefore an
 existing `/opt/etc/routerkit/routing-overrides.json` is reconciled by the
 existing local-routing module. No RU service pack is automatically selected.
+
+Installation validates the complete candidate and persisted direct overrides before publication, starts/restarts and verifies the configured runtime, then healthchecks before autostart. A completed install is not automatically undone by later healthcheck failure. See [recovery](restore.md).
+
+Recurring subscription enrollment/scheduling is a separate explicit [subscription operation](subscription-refresh.md); neither `setup` nor `live-install` automatically performs it. When recurring refresh is part of the declared goal, include that target-side opt-in and its acceptance in the scope/report. Existing-runtime adoption does not acquire a source or authorize unrelated subscription mutation.
 
 ## 3. One bounded preflight
 

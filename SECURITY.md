@@ -27,6 +27,20 @@ If a secret scan reports a real value, stop the release. Rotate the exposed cred
 - Review `git status --short` before every commit.
 - Keep release assets secret-free; do not attach router backups or generated config archives.
 
+## Public publication checks
+
+Before push, run `python3 scripts/check_public_data.py` on the exact committed
+head and inspect candidate/untracked files separately. The guard covers
+reachable Git history, index and tracked working content; ignored private
+artifacts must never be added or attached to a PR/CI artifact. Use GitHub
+noreply addresses for both author and committer. Raw Xray/helper logs, device
+inventories, private acceptance reports and access-bearing paths/URLs belong
+outside the public repository even when a tool prints them successfully.
+
+See [public data hygiene](docs/public-data-hygiene.md) and its
+[Russian guide](docs/public-data-hygiene.ru.md). A guard PASS does not establish
+that an untracked attachment or a new support claim is safe to publish.
+
 ## Reporting
 
 Open a private security report or contact the maintainer before posting suspected secret exposure publicly.
