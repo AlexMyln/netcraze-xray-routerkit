@@ -237,8 +237,13 @@ def reviewed_template_hash() -> str:
 
 def installed_template_matches(path: Path) -> bool:
     try:
-        return _sha256(_read_file_no_symlink(path)) == reviewed_template_hash()
-    except (OSError, AutostartError):
+        data = _read_file_no_symlink(path)
+        from routerkit_control import S23, active
+        if data == S23:
+            active(path.parents[2])
+            return True
+        return _sha256(data) == reviewed_template_hash()
+    except Exception:
         return False
 
 
@@ -872,10 +877,12 @@ def _run_init(
     signals: Optional[TransactionSignals] = None,
     emit_output: bool = True,
 ) -> None:
+    from routerkit_control import raw_service_path
+    launcher = raw_service_path(paths.target_root, paths.s23)
     preexec_fn = signals.child_preexec_fn() if signals is not None else None
     try:
         child = subprocess.Popen(
-            ["sh", str(paths.s23), action],
+            ["sh", str(launcher), action],
             stdout=None if emit_output else subprocess.PIPE,
             stderr=None if emit_output else subprocess.PIPE,
             start_new_session=os.name == "posix",
@@ -934,7 +941,7 @@ def _remove_runtime_if_started(
     return not after.ok
 
 
-def enable_autostart(
+def _enable_autostart_locked(
     paths: AutostartPaths,
     *,
     proc_root: Path = Path("/proc"),
@@ -1027,7 +1034,7 @@ def enable_autostart(
     return completed_result
 
 
-def disable_autostart(paths: AutostartPaths) -> TransactionResult:
+def _disable_autostart_locked(paths: AutostartPaths) -> TransactionResult:
     if str(paths.target_root) != DEFAULT_TARGET_ROOT:
         raise AutostartError("autostart apply supports only literal /opt.", USAGE_ERROR)
     result = TransactionResult(action="disable")
@@ -1062,6 +1069,18 @@ def disable_autostart(paths: AutostartPaths) -> TransactionResult:
     result.noop = not result.changed_s23_mode and not result.disabled_s24
     result.message = "Autostart disabled. Runtime may continue until manually stopped or rebooted."
     return result
+
+
+def enable_autostart(paths, **kwargs):
+    from routerkit_control import mutation
+    with mutation(paths.target_root):
+        return _enable_autostart_locked(paths, **kwargs)
+
+
+def disable_autostart(paths):
+    from routerkit_control import mutation
+    with mutation(paths.target_root):
+        return _disable_autostart_locked(paths)
 
 
 def _remove_receipt(paths: AutostartPaths) -> None:
@@ -1128,6 +1147,7 @@ def main(argv: Optional[Sequence[str]] = None, *, input_fn=input) -> int:
     except AutostartError as exc:
         print(f"routerkit autostart: {exc}", file=sys.stderr)
         return exc.exit_code
+    from routerkit_control import ControlError
     paths = AutostartPaths(Path(args.target_root))
     proc_root = Path("/proc")
 
@@ -1143,7 +1163,7 @@ def main(argv: Optional[Sequence[str]] = None, *, input_fn=input) -> int:
             return 1
         try:
             result = enable_autostart(paths, proc_root=proc_root, emit_init_output=not args.json)
-        except AutostartError as exc:
+        except (AutostartError, ControlError) as exc:
             print(f"routerkit autostart: {exc}", file=sys.stderr)
             print("Safe disable command: routerkit autostart --disable --apply --yes", file=sys.stderr)
             return exc.exit_code
@@ -1162,7 +1182,7 @@ def main(argv: Optional[Sequence[str]] = None, *, input_fn=input) -> int:
             return 1
         try:
             result = disable_autostart(paths)
-        except AutostartError as exc:
+        except (AutostartError, ControlError) as exc:
             print(f"routerkit autostart: {exc}", file=sys.stderr)
             return exc.exit_code
         if args.json:

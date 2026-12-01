@@ -19,6 +19,8 @@ from routerkit_autostart import (
     _require_directory_nonsymlink, verify_runtime,
 )
 from routerkit_private_io import PrivateFileError
+from routerkit_mutation import writer
+from routerkit_control import ControlError
 from routerkit_routing import RoutingError, reconcile_candidate_state
 from routerkit_runtime_config import RuntimeConfigError, configured_ports
 from routerkit_subscription import SubscriptionError, locked, require_router
@@ -97,9 +99,13 @@ def xray_test(paths, candidate):
         raise InstallError("Xray rejected the candidate configuration.")
 
 
+@writer("root")
 def install(repo_root, root, source, *, proc_root=Path("/proc")):
     paths = AutostartPaths(root)
     template, _ = read_regular(repo_root / "templates/S23xray-direct")
+    from routerkit_control import S23, ACTIVE
+    if (root / ACTIVE).exists():
+        template = S23
     generated = {name: read_regular(source / name, private=True)[0] for name in FILES}
     original = directory_snapshot(paths.conf_dir)
     saved_init = {}
@@ -249,7 +255,7 @@ def main(argv=None):
         with locked(root):
             install(Path(__file__).resolve().parents[1], root, Path(argv[0] if argv else "generated"))
         return 0
-    except InstallError as exc:
+    except (InstallError, ControlError) as exc:
         print("ERROR: " + str(exc), file=sys.stderr)
         return exc.exit_code
     except (OSError, ValueError, PrivateFileError, RoutingError, RuntimeConfigError, AutostartError, SubscriptionError):

@@ -23,6 +23,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from routerkit_autostart import AutostartPaths, verify_runtime
 from routerkit_runtime_config import RuntimeConfigError, profiles_from_document
 from routerkit_private_io import (
@@ -36,6 +39,7 @@ from routerkit_profile_source import (
     ProfileSourceError, parse_compatible_nodes, validate_env_name, comparable_outbound,
 )
 from routerkit_xray import build_vless_outbound
+from routerkit_mutation import writer
 
 
 SCHEMA = "routerkit.subscription.v1"
@@ -55,7 +59,8 @@ BUNDLE = (
     "routerkit-subscription.py", "routerkit_subscription.py", "routerkit_xray.py",
     "routerkit_private_io.py", "routerkit_profile_source.py",
     "routerkit_profile_network.py", "routerkit_autostart.py", "routerkit_autostart_fd.py",
-    "routerkit_runtime_config.py",
+    "routerkit_runtime_config.py", "routerkit_control.py", "routerkit_mutation.py",
+    "routerkit_subscription_check.py",
 )
 
 
@@ -106,22 +111,15 @@ def conf_dir(root):
 
 @contextlib.contextmanager
 def locked(root):
-    directory = state_dir(root)
-    ensure_private_directory(directory)
-    path = directory / "lock"
-    fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    from routerkit_control import mutation, ControlError, _HELD
+    import threading
+    if (os.getpid(), threading.get_ident(), str(root)) in _HELD:
+        raise SubscriptionError("Another subscription operation is running.")
     try:
-        meta = os.fstat(fd)
-        if (not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1 or
-                meta.st_uid != os.geteuid() or stat.S_IMODE(meta.st_mode) != 0o600):
-            raise SubscriptionError("Subscription lock is unsafe.")
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise SubscriptionError("Another subscription operation is running.") from None
-        yield
-    finally:
-        os.close(fd)
+        with mutation(root):
+            yield
+    except ControlError as exc:
+        raise SubscriptionError("RouterKit mutation blocked: " + exc.code) from None
 
 
 @contextlib.contextmanager
@@ -300,9 +298,12 @@ def verify(root, ports, *, traffic=False):
 
 
 def restart(root):
-    run_command(["sh", str(root / "etc/init.d/S23xray-direct"), "restart"])
+    from routerkit_control import raw_service_path
+    path = raw_service_path(root, root / "etc/init.d/S23xray-direct")
+    run_command(["sh", str(path), "restart"])
 
 
+@writer("root")
 def recover(root):
     journal = state_dir(root) / "pending.json"
     if not journal.exists() and not journal.is_symlink():
@@ -329,6 +330,7 @@ def recover(root):
     return True
 
 
+@writer("root")
 def apply_update(root, snapshot, updated, ports):
     desired = encode(updated)
     if json.loads(snapshot[OUTBOUND]) == updated:
@@ -372,6 +374,7 @@ def apply_update(root, snapshot, updated, ports):
     return "updated"
 
 
+@writer("root")
 def refresh(root):
     status = {"last_attempt": int(time.time()), "result": "failed"}
     status_path = state_dir(root) / "status.json"
@@ -391,6 +394,7 @@ def refresh(root):
         publish(status_path, encode(status))
 
 
+@writer("root")
 def configure(root, url, selection=None):
     if (state_dir(root) / "pending.json").exists():
         raise SubscriptionError("Recover the pending subscription transaction before reconfiguration.")
@@ -428,6 +432,7 @@ def verify_cron(root, proc_root=Path("/proc")):
     return False
 
 
+@writer("root")
 def enable(root, scripts):
     # No package downloads, implicit opkg mutations or workstation execution.
     # The prerequisite is the vendor's Entware Vixie cron package.
@@ -446,7 +451,10 @@ def enable(root, scripts):
             publish(bundle / name, data)
         if read(bundle / name) != data:
             raise SubscriptionError("Installed subscription worker verification failed.")
-    run_command([str(root / "bin/python3"), str(bundle / "routerkit-subscription.py"), "status"])
+    # Inspect the copied dependency closure in a fresh process. This helper is
+    # read-only: it must not enter recovery/writer dispatch under our flock.
+    run_command([str(root / "bin/python3"), "-I", "-B",
+                 str(bundle / "routerkit_subscription_check.py"), str(root)])
     if not path.parent.is_dir() or path.parent.is_symlink():
         raise SubscriptionError("Entware cron.d directory is missing or unsafe.")
     # cron.d is shared with other services; require no group/other write access.
@@ -471,6 +479,7 @@ def enable(root, scripts):
         raise
 
 
+@writer("root")
 def disable(root):
     path = cron_path(root)
     if path.exists() or path.is_symlink():

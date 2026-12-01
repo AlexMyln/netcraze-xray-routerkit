@@ -4,6 +4,8 @@
 
 Эта страница описывает репозиторий после исправлений subscription/runtime/install. Реализованное поведение отделено от [следующих этапов](../roadmap.ru.md); новая аппаратная приёмка не заявляется.
 
+[Package updater](update-transaction.ru.md) добавляет authenticated release metadata, immutable runtime generations, общий mutation lock и stable recovery до imports/boot. Гарантии относятся к adopted package transactions; старые install/bootstrap/subscription ниже сохраняют более узкие rollback boundaries. Production channel и новая аппаратная приёмка не предоставляются.
+
 ## Данные и выполнение
 
 ```text

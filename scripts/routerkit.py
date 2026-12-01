@@ -25,6 +25,9 @@ from pathlib import Path
 from types import FrameType
 from typing import Dict, List, Optional, Sequence, Tuple
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from routerkit_private_io import (
     PrivateFileError,
     read_owner_only_text_file,
@@ -1943,6 +1946,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    update = subparsers.add_parser("update", help="Authenticated RouterKit + Xray release transaction")
+    from routerkit_update import add_arguments
+    add_arguments(update)
+
     subscription = subparsers.add_parser(
         "subscription", help="Configure, refresh or schedule subscription updates every two hours."
     )
@@ -2352,6 +2359,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args[:1] == ["update"]:
+        from routerkit_update import main as update_main
+        return update_main(raw_args[1:])
     args = parse_args(argv)
     repo_root = Path(args.repo_root).resolve() if args.repo_root else repo_root_from_script()
     try:

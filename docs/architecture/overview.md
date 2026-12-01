@@ -4,6 +4,8 @@
 
 This page describes the repository after the subscription/runtime/install fixes. It separates implemented behavior from the [planned next stages](../roadmap.md); it makes no new hardware acceptance claim.
 
+The [package updater](update-transaction.md) adds authenticated release metadata, immutable runtime generations, a shared mutation lock and stable pre-import/boot recovery. These guarantees apply to adopted package transactions; legacy install/bootstrap/subscription operations below retain their own narrower rollback scope. No production channel or new hardware acceptance is supplied.
+
 ## Data and execution paths
 
 ```text

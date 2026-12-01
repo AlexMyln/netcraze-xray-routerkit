@@ -4,6 +4,8 @@
 
 Сохраните последний доказанный management/network path и private checkpoint. Ошибка команды не доказывает отсутствие изменений. До следующей write определите failed stage и результат его recovery. Нельзя публиковать checkpoints, subscription journal, configs или raw helper output.
 
+Для adopted package transaction используйте `routerkit update rollback --yes` с retained tuple. При повреждении active code либо pending journal выполните на принятой цели `/opt/bin/python3 -I -B /opt/lib/routerkit/control-v1/routerkit_control.py boot`: он восстановит coherent state до guarded startup, но сам не запустит Xray. При exit 3 сохраняйте journal/checkpoint; не смешивайте ручное layer-specific recovery ниже с pending package journal. См. [порядок и ограничения](architecture/update-transaction.ru.md).
+
 ## Выберите слой восстановления
 
 | Слой | Checkpoint / recovery | Граница |

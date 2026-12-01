@@ -39,6 +39,9 @@ from routerkit_private_io import (
 )
 
 
+from routerkit_mutation import writer
+from routerkit_control import ControlError
+
 OVERRIDES_SCHEMA = "routerkit.routing-overrides.v1"
 SERVICE_SCHEMA = "routerkit.routing-service.v1"
 MAX_STATE_BYTES = 64 * 1024
@@ -677,7 +680,8 @@ def _stage_and_test(target_root: Path, routing_bytes: bytes) -> None:
 
 def _restart_and_verify(repo_root: Path, target_root: Path, ports: Sequence[int]) -> None:
     init = init_path(target_root)
-    completed = _run(["sh", str(init), "restart"], timeout=60.0)
+    from routerkit_control import raw_service_path
+    completed = _run(["sh", str(raw_service_path(target_root, init)), "restart"], timeout=60.0)
     if completed.returncode != 0:
         raise RoutingError("Xray restart failed after the routing change.")
     verifier = _run(
@@ -724,6 +728,7 @@ def _backup_for_apply(target_root: Path, routing_bytes: bytes, state_bytes: Opti
     return backup
 
 
+@writer("target_root")
 def apply_plan(
     repo_root: Path,
     target_root: Path,
@@ -810,6 +815,7 @@ def reconcile_candidate_state(repo_root: Path, target_root: Path, candidate: Pat
     return True
 
 
+@writer("target_root")
 def reconcile_persisted_state(repo_root: Path, target_root: Path) -> bool:
     desired_bytes = _persisted_routing_bytes(repo_root, target_root, config_dir(target_root))
     if desired_bytes is None:
@@ -922,9 +928,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if backup is not None:
                 print("rollback backup: %s" % backup)
         return 0
-    except (RoutingError, PrivateFileError) as exc:
+    except (RoutingError, PrivateFileError, ControlError) as exc:
         print("routerkit-routing: %s" % exc, file=sys.stderr)
-        return exc.exit_code if isinstance(exc, RoutingError) else 1
+        return exc.exit_code if isinstance(exc, (RoutingError, ControlError)) else 1
 
 
 if __name__ == "__main__":
