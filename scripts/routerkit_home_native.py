@@ -15,6 +15,7 @@ import routerkit_netcraze_live_compat as compat
 import routerkit_netcraze_external as external
 from routerkit_netcraze_plan import load_local_endpoint_manifest
 from routerkit_devices import normalize_trusted_device_mac
+from routerkit_native_identity import registered as read_registered, reference, NativeIdentityError
 
 STATE = 'var/lib/routerkit/panel/native.json'
 PENDING = 'var/lib/routerkit/panel/native-pending.json'
@@ -26,30 +27,10 @@ def fail(code):
 
 def registered(raw):
     """Strict native saved-config host-name records; unknown forms never select."""
-    result = {}
-    for row in raw.splitlines():
-        if not re.match(r'^known\s+host(?:\s|$)', row.strip()):
-            continue
-        try:
-            words = shlex.split(row)
-        except ValueError:
-            fail('REGISTERED_INVENTORY_UNPROVEN')
-        if words[:2] != ['known', 'host']:
-            continue
-        if len(words) != 4:
-            fail('REGISTERED_INVENTORY_UNPROVEN')
-        mac = normalize_trusted_device_mac(words[3])
-        label = words[2]
-        if not label or len(label) > 128 or any(ord(ch) < 32 for ch in label) or mac in result:
-            fail('REGISTERED_INVENTORY_UNPROVEN')
-        result[mac] = label
-        if len(result) > 256:
-            fail('REGISTERED_INVENTORY_UNPROVEN')
-    return result
-
-
-def reference(mac):
-    return c.digest(('routerkit-device:' + mac).encode())[:24]
+    try:
+        return read_registered(raw)
+    except NativeIdentityError:
+        fail('REGISTERED_INVENTORY_UNPROVEN')
 
 
 def load(root):

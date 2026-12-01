@@ -122,3 +122,5 @@ CI проверяет синтаксис, offline behavior и публичные
 Лицензия MIT. См. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - [Entware VPN / updates panel](docs/panel.ru.md)
+
+- [Графический preview Windows/Linux (6.1)](docs/desktop-installer.ru.md): нативный Qt-мастер и portable builds со synthetic proof; реальные router writes пока закрыты.

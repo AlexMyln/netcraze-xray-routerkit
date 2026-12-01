@@ -77,3 +77,7 @@ NetcrazeOS 5.1.5 — предварительная историческая н�
 ## Панель Entware
 
 [VPN/update панель](../panel.ru.md) использует общие CLI actions и прежние updater/native owners. HTTPS/auth, detached durable jobs, stable pre-import recovery dispatch и supervisor generation handoff реализованы в source с synthetic/browser evidence. Control-v1 не изменён. LAN доступ не требует cloud DNS; native remote HTTPS остаётся явным capability handoff.
+
+## Первая установка с desktop
+
+[Нативный Qt adapter Windows/Linux](desktop-installer.ru.md) связывает private durable stage machine, typed native API, signed offline seed и target worker с теми же owners. Read-only reconnect, fresh-process/window resume и полный synthetic native/seed GUI flow реализованы. Source/build proof не заменяет release trust provisioning и точную hardware acceptance. Публичный preview разрешает только native auth/version diagnostics; реальных router writes и `/opt` на ПК нет.

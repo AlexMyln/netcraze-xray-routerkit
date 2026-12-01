@@ -77,3 +77,7 @@ NetcrazeOS 5.1.5 is the preliminary historical lower bound for a future matrix, 
 ## Entware panel
 
 The [VPN/update panel](../panel.md) uses common CLI actions and the existing updater/native owners. HTTPS/auth, detached durable jobs, stable pre-import recovery dispatch and supervisor generation handoff are implemented in source with synthetic/browser evidence. Control-v1 is unchanged. Local access needs no cloud DNS; native remote HTTPS remains an explicit capability handoff.
+
+## Desktop first installation
+
+The [Windows/Linux native Qt adapter](desktop-installer.md) connects a private durable stage machine, typed native API, signed offline seed and target-worker delegation to these same owners. Read-only reconnect, fresh-process/window resume and full synthetic native/seed GUI flow are implemented. Source/build proof is separate from release trust provisioning and exact hardware acceptance. The public preview enables native auth/version diagnostics only; no real-router write or workstation `/opt` execution is available.

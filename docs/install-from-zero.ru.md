@@ -86,3 +86,5 @@ python3 scripts/routerkit.py subscription status
 Передайте [инструкцию переключения](friend-instruction.ru.md) с фактически принятыми policy names. Храните private startup-config, runtime checkpoints и subscription state вне Git. Устанавливайте только public SSH key оператора; сначала докажите отдельный key login и лишь затем при разрешении безопасно отключайте password authentication. Иначе сохраните рабочий доступ и follow-up.
 
 В отчёте укажите code/artifact, runtime/reboot evidence, выбранные policies/clients, обычный/Default path и реальные ограничения. Разделяйте service failure и tooling defect; один auxiliary false-negative не является причиной переустановки работающего сервиса.
+
+[Графический preview Windows/Linux (6.1)](desktop-installer.ru.md) реализует source/synthetic мастер и portable builds. Реальные USB/component/upload/Entware writes закрыты gates; preview пока не заменяет принятую подготовку target ниже.
