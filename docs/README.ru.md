@@ -42,3 +42,5 @@
 - [Исследование device interface](research/device-discovery-interface.ru.md) и [native policy](research/netcraze-policy-interface.ru.md).
 
 Static candidate, offline PASS, историческая установка, SOCKS probe на роутере и реальная приёмка выбранного клиента доказывают разное. В заявлении о поддержке сохраняйте дату, модель/build и ограничения этих доказательств.
+
+- [Графический preview первой установки Windows/Linux (6.1)](desktop-installer.ru.md) и [архитектура](architecture/desktop-installer.ru.md).

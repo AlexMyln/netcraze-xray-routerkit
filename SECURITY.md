@@ -55,3 +55,7 @@ WAN, firewall or forwarding change. Native remote HTTPS is an explicit capabilit
 handoff, not an automatic UI fallback. Sessions, requests, native checkpoints and
 job receipts are private target state, outside public release assets. See the
 [panel contract](docs/architecture/panel.md) for limits and recovery boundaries.
+
+## Desktop first-install preview
+
+The native Qt app has no public test, insecure, target/lock bypass or raw router command switch. Native auth/version diagnostics are the only real-router operations. Native writes require an independently proven exact firmware/capability/seed contract, absent in this preview. Passwords/sources stay out of argv/logs/telemetry and local receipts; protected target source bindings retain existing owners. No global CA or release authority is silently installed. Package contents exclude tests, keys, private receipts and generated configs; see [desktop trust/recovery](docs/architecture/desktop-installer.md).

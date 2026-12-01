@@ -168,3 +168,5 @@ and production publication remain separate stages.
 An installed accepted endpoint manifest is required for exact slots. If it is not yet retained on the target, pass setup `--endpoint-manifest-file` with the previously accepted protected generated manifest. It is checked against active listener ports and retained as the common protected manifest. Inbound JSON array order is never the slot authority.
 
 For a pre-existing VPN assignment without a saved ordinary path, the dialog explicitly offers the main policy as the return path; only that confirmation authorizes it. An exact NOOP never guesses a prior path. Parser-visible saved/running policy drift before write produces `STARTUP_STATE_DRIFT` without persisting unrelated unsaved changes.
+
+The [desktop first-install preview](desktop-installer.md) keeps its cold-start wizard on the PC. It does not bypass this panel's working-runtime/adoption gate. Native seed delivery and first certificate trust remain explicit acceptance gaps.

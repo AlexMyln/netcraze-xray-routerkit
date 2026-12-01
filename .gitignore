@@ -61,3 +61,6 @@ opt/etc/xray/
 .vscode/
 __pycache__/
 *.pyc
+
+# Portable desktop build output (uploaded only after content inspection)
+app-dist/
