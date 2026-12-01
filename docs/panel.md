@@ -145,6 +145,11 @@ normal panel restart also recovers this journal before serving.
 `native_authenticated_https_web_application` handoff. The home panel still
 works. **Remote access is not configured.** There are no WAN/cloud writes.
 
+See the [2026-12-01 firmware matrix](hardware/firmware-compatibility.md) and
+[bounded remote capability test](hardware/firmware-canary.md#remote-capability-probe),
+including the cloud firmware restriction effective 2026-11-19. LAN setup stays
+independent of this optional remote path.
+
 Official Netcraze documentation confirms [CrazeDNS HTTPS web application
 proxying](https://support.netcraze.ru/giga/nc-1013/ru/15884-remote-access-to-home-network-resources-with-dns.html),
 router-mode requirements and the optional native authorization layer. The

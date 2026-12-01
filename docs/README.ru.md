@@ -19,6 +19,7 @@
 | Безопасно публиковать | [Публичные данные](public-data-hygiene.ru.md) · [security policy](../SECURITY.md) |
 | Работать внешним агентом | [Агентский контракт](../AGENTS.md) |
 | Посмотреть будущие работы | [План](roadmap.ru.md) |
+| Проверить exact firmware evidence и подготовить canary | [Матрица 2026-12-01](hardware/firmware-compatibility.ru.md) · [Acceptance packet](hardware/firmware-canary.ru.md) |
 
 - [JSON-ввод и миграция установленного JSON](json-profiles.ru.md).
 

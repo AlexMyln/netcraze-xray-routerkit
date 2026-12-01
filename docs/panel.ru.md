@@ -143,6 +143,11 @@ recovery/drift сохраняется и fail closed.
 `native_authenticated_https_web_application`. Домашняя панель работает.
 **Удалённый доступ не настроен.** WAN/cloud writes отсутствуют.
 
+См. [firmware matrix 2026-12-01](hardware/firmware-compatibility.ru.md) и
+[ограниченный remote capability test](hardware/firmware-canary.ru.md#remote-capability-probe),
+включая cloud firmware restriction с 2026-11-19. LAN setup от этого optional
+remote пути не зависит.
+
 Официальная документация подтверждает [HTTPS web application proxying
 CrazeDNS](https://support.netcraze.ru/giga/nc-1013/ru/15884-remote-access-to-home-network-resources-with-dns.html),
 условие режима Роутер и дополнительный слой native authorization. В [каталоге

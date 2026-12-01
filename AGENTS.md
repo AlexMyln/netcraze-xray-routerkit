@@ -418,3 +418,10 @@ historical evidence; do not convert offline/CI PASS or preliminary NetcrazeOS
 sources, credentials, configs, inventories, raw logs, operator-specific private report/checkpoint
 paths or personal commit email in public docs, PRs or artifacts. Use GitHub
 noreply for both author and committer and the publication guard before push.
+
+Use the [2026-12-01 firmware matrix](docs/hardware/firmware-compatibility.md)
+and `scripts/routerkit_firmware_compatibility.py` for exact dated evidence and
+the bounded canary packet. A source candidate/valid packet does not authorize
+writes or expand the named native contract. Unknown model/channel/display/build
+and RouterKit revisions remain unvalidated; never join labels by build-prefix
+convention or promote source/synthetic/historical evidence to current hardware.

@@ -1,0 +1,162 @@
+"""Evidence binding and source extraction tests, never firmware-labelled runtime tests."""
+import copy
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import routerkit_firmware_compatibility as f
+
+FIXTURES = ROOT / 'tests/fixtures/firmware'
+
+
+class FirmwareEvidenceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ledger = f.load()
+
+    def fresh(self):
+        return copy.deepcopy(self.ledger)
+
+    def query(self, **changes):
+        args = dict(model='NC-3812', channel='main', display_version='5.1.10',
+                    exact_build='5.01.C.10.0-0', revision=self.ledger['routerkit_revision'],
+                    operation='bootstrap_install')
+        args.update(changes)
+        return f.query(self.ledger, **args)
+
+    def test_current_catalog_inventoried_before_exclusions(self):
+        self.assertEqual(len(self.ledger['models']), 40)
+        candidates = {x['model'] for x in self.ledger['models'] if x['classification'] == 'source_reviewed_candidate'}
+        self.assertEqual(candidates, {'NC-1012','NC-1013','NC-1812','NC-2312','NC-3611','NC-3811','NC-3812','NC-4110','NC-4210'})
+        self.assertEqual(self.ledger['hardware'], [])
+
+    def test_source_candidate_never_claims_current_hardware_or_authorization(self):
+        result = self.query()
+        self.assertEqual(result['status'], 'source_reviewed_candidate')
+        self.assertEqual(result['hardware'], 'needs_canary')
+        self.assertIs(result['write_authorized'], False)
+
+    def test_unknown_tuple_does_not_match_a_prefix_sibling_channel_or_revision(self):
+        for changed in ({'model':'NC-9999'}, {'display_version':'5.1.100'},
+                        {'exact_build':'5.01.C.10.0-1'}, {'channel':'preview'},
+                        {'revision':'0'*40}):
+            with self.subTest(changed=changed):
+                self.assertEqual(self.query(**changed)['status'], 'unknown_needs_review')
+        for invalid in ('5.1.10suffix', '5.1.10 ', '>=5.1.5'):
+            with self.assertRaises(f.EvidenceError): self.query(display_version=invalid)
+        with self.assertRaises(f.EvidenceError): self.query(model='KN-3812')
+
+    def test_excluded_isa_and_no_usb_cannot_become_firmware_candidates(self):
+        for model in ('NC-1913', 'NC-4310', 'NAP-730', 'NS-1005M'):
+            self.assertEqual(self.query(model=model)['status'], 'excluded_by_prerequisites')
+        result = self.query(channel='lts-4.3', display_version='4.3.10', exact_build='4.03.C.10.0-1')
+        self.assertEqual(result['status'], 'unsupported_firmware_scope')
+
+    def test_native_and_remote_implementation_gates_are_explicit(self):
+        native = self.query(operation='native_policy')
+        self.assertEqual(native['native_contract'], 'unsupported_exact_contract_needs_review')
+        old = self.query(operation='native_policy', display_version='5.1.5', exact_build='5.01.C.5.0-0')
+        self.assertEqual(old['native_contract'], 'nc3812-netcrazeos-5.1.5')
+        self.assertEqual(old['hardware'], 'needs_canary')
+        self.assertIn('hardware-20260909', old['historical_context'])
+        self.assertEqual(self.query(operation='panel_remote')['status'], 'unsupported_capability_handoff')
+
+    def test_notes_cannot_supply_build_and_archive_cannot_invent_display(self):
+        data = self.fresh(); data['releases'][0]['exact_build'] = '5.01.C.10.0-0'
+        with self.assertRaises(f.EvidenceError): f.validate(data)
+        data = self.fresh()
+        row = next(x for x in data['archives'] if x['display_version'] is None)
+        row['display_version'] = '5.2 Beta 5'
+        with self.assertRaises(f.EvidenceError): f.validate(data)
+        result = self.query(channel='preview', display_version='5.2 Beta 5', exact_build='5.02.B.5.0-4')
+        self.assertEqual(result['status'], 'unknown_needs_review')
+
+    def test_cross_model_channel_and_source_kind_binding_is_strict(self):
+        for mutate in ('model', 'channel', 'kind'):
+            data = self.fresh(); row = data['releases'][0]
+            if mutate == 'model': row['model'] = 'NC-3811'
+            elif mutate == 'channel': row['channel'] = 'preview'
+            else: next(x for x in data['sources'] if x['id'] == row['source'])['kind'] = 'product'
+            with self.subTest(mutate=mutate), self.assertRaises(f.EvidenceError): f.validate(data)
+
+    def test_source_fact_binding_and_coverage_reject_independent_edits(self):
+        for mutation in ('version', 'remove', 'current', 'filename', 'architecture', 'storage'):
+            data = self.fresh()
+            if mutation == 'version': data['releases'][0]['display_version'] = '5.1.100'
+            elif mutation == 'remove': data['archives'].pop()
+            elif mutation == 'current': data['releases'][0]['current'] = False
+            elif mutation == 'filename': data['archives'][0]['exact_build'] = '4.03.C.10.0-9'
+            elif mutation == 'architecture': next(x for x in data['models'] if x['model']=='NC-1913')['architecture'] = 'aarch64'
+            else: next(x for x in data['models'] if x['model']=='NC-4310')['usb_storage'] = True
+            with self.subTest(mutation=mutation), self.assertRaises(f.EvidenceError): f.validate(data)
+
+    def test_synthetic_and_historical_evidence_cannot_promote_hardware(self):
+        data = self.fresh(); data['synthetic'][0]['firmware_scope'] = ['5.1.10']
+        with self.assertRaises(f.EvidenceError): f.validate(data)
+        data = self.fresh(); historical = copy.deepcopy(data['historical'][0])
+        historical.update(channel='main', routerkit_revision=data['routerkit_revision'], xray_version=data['xray']['version'])
+        data['hardware'].append(historical)
+        with self.assertRaises(f.EvidenceError): f.validate(data)
+        data = self.fresh(); data['hardware'].append(dict(historical, source=data['synthetic'][0]['source']))
+        with self.assertRaises(f.EvidenceError): f.validate(data)
+
+    def test_unknown_fields_duplicate_keys_and_access_bearing_source_rejected(self):
+        data = self.fresh(); data['support_all_newer'] = True
+        with self.assertRaises(f.EvidenceError): f.validate(data)
+        data = self.fresh(); data['sources'][0]['location'] += '?token=synthetic'
+        with self.assertRaises(f.EvidenceError): f.validate(data)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'duplicate.json';path.write_text('{"schema":1,"schema":2}')
+            with self.assertRaises(f.EvidenceError): f.load(path)
+
+    def test_packet_is_offline_nonexecuting_and_does_not_auto_enroll_native_or_cloud(self):
+        identity = dict(model='NC-3812', channel='main', display_version='5.1.10', exact_build='5.01.C.10.0-0', revision=self.ledger['routerkit_revision'])
+        result = f.packet(self.ledger, identity)
+        self.assertEqual(len(result['matrix']), len(f.OPS))
+        self.assertEqual(len(result['steps']), len(f.OPS))
+        self.assertTrue(all(x['write_authorized'] is False for x in result['matrix']))
+        self.assertIn('No router', result['authorization'])
+
+    def test_cli_returns_handoff_for_unvalidated_query_and_zero_for_packet(self):
+        args = ['--model','NC-3812','--channel','main','--display-version','5.1.10','--exact-build','5.01.C.10.0-0','--routerkit-revision',self.ledger['routerkit_revision']]
+        query = subprocess.run([sys.executable,str(ROOT/'scripts/routerkit_firmware_compatibility.py'),'query',*args,'--operation','bootstrap_install'],capture_output=True)
+        self.assertEqual(query.returncode,4)
+        self.assertEqual(json.loads(query.stdout)['hardware'],'needs_canary')
+        packet = subprocess.run([sys.executable,str(ROOT/'scripts/routerkit_firmware_compatibility.py'),'packet',*args],capture_output=True)
+        self.assertEqual(packet.returncode,0,packet.stderr)
+        self.assertEqual(json.loads(packet.stdout)['identity']['model'],'NC-3812')
+
+
+class VendorExtractionTests(unittest.TestCase):
+    def test_notes_preserve_unknown_build_and_undated_tail_without_guessing(self):
+        rows = f.parse_notes((FIXTURES/'notes-main.html').read_text(),'NC-1013','main')
+        self.assertEqual(rows[0]['released_at'],'2026-11-20')
+        self.assertEqual(rows[0]['display_version'],'5.1.10')
+        self.assertIsNone(rows[0]['exact_build'])
+        self.assertIsNone(rows[1]['released_at'])
+        for model,channel in [('NC-1012','main'),('NC-1013','preview')]:
+            with self.assertRaises(f.EvidenceError):f.parse_notes((FIXTURES/'notes-main.html').read_text(),model,channel)
+
+    def test_archive_preserves_channels_alias_and_unknown_display(self):
+        rows=f.parse_archive((FIXTURES/'archive.html').read_text(),'NC-3812','5.02')
+        self.assertEqual([x['channel'] for x in rows],['dev','preview','preview'])
+        self.assertEqual([x['display_version'] for x in rows],[None,None,'5.2'])
+        self.assertEqual(rows[0]['exact_build'],'5.02.B.5.0-4')
+        with self.assertRaises(f.EvidenceError):f.parse_archive((FIXTURES/'archive.html').read_text(),'NC-1012','5.02')
+        with self.assertRaises(f.EvidenceError):f.parse_archive((FIXTURES/'archive.html').read_text(),'NC-3812','5.01')
+
+    def test_unknown_filename_relative_traversal_channel_or_version_suffix_fails(self):
+        for filename in ['NC-3812_latest_5.02.B.5.0-4.bin','NC-3812_preview_5.02.B.5.0-4-extra.bin','KN-3812_preview_5.02.B.5.0-4.bin','NC-3812_preview_5.02.B.5.0-4.bin?x=1']:
+            with self.assertRaises(f.EvidenceError):f.parse_filename(filename,'NC-3812')
+        text=(FIXTURES/'archive.html').read_text().replace('/NC-3812/5.02/','/NC-3812/5.02/../',1)
+        with self.assertRaises(f.EvidenceError):f.parse_archive(text,'NC-3812','5.02')
+        text=(FIXTURES/'archive.html').read_text().replace('.bin"','.bin?token=synthetic"',1)
+        with self.assertRaises(f.EvidenceError):f.parse_archive(text,'NC-3812','5.02')
+
+
+if __name__ == '__main__': unittest.main()

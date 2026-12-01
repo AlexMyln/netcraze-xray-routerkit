@@ -19,6 +19,7 @@ These operational guides describe the current repository behavior. Commands that
 | Publish safely | [Public data hygiene](public-data-hygiene.md) · [security policy](../SECURITY.md) |
 | Work as an external agent | [Agent contract](../AGENTS.md) |
 | See planned work | [Roadmap](roadmap.md) |
+| Check exact firmware evidence and prepare a canary | [2026-12-01 firmware matrix](hardware/firmware-compatibility.md) · [Acceptance packet](hardware/firmware-canary.md) |
 
 - [JSON input and installed migration](json-profiles.md).
 

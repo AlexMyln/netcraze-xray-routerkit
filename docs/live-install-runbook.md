@@ -424,7 +424,7 @@ Live evidence from 2026-09-09 established the following working path on **Netcra
 - `aarch64`;
 - external EXT4 USB mounted at `/opt`;
 - Entware/OPKG;
-- pinned Xray 26.11.9 with SHA-256 verification;
+- historical pinned Xray 26.3.27 with SHA-256 verification;
 - RouterKit setup and healthcheck;
 - autostart recovery after a controlled router reboot;
 - three loopback SOCKS listeners;
@@ -432,7 +432,7 @@ Live evidence from 2026-09-09 established the following working path on **Netcra
 - selected-client routing through a RouterKit profile;
 - ordinary PPPoE/LAN/Wi-Fi/RMM remaining healthy.
 
-Treat that contract as established evidence for the same model/firmware path unless new live evidence contradicts it.
+Treat that dated path as historical evidence. It does not validate the current JSON importer, Xray pin, package updater or panel. Use the [current firmware matrix and exact operation gates](hardware/firmware-compatibility.md) before claiming support for a new runtime/model/build. Do not relabel a new firmware as the old native contract to enable writes.
 
 ## 13. After the maintenance window
 
