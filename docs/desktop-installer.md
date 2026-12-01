@@ -48,7 +48,7 @@ actual runner OS, not a claim of tests on every Windows 10/11 distribution.
 The portable directory includes Python and the required Qt libraries: end users
 do not install Python/Git/Node. Keep the directory intact when extracting the
 CI artifact. Linux needs a desktop session, EGL, xkbcommon/XCB libraries; headless
-QA uses Xvfb. The build includes replaceable shared Qt libraries and notices.
+QA uses Xvfb and Openbox for native close handling. The build includes replaceable shared Qt libraries and notices.
 
 Actions artifacts are seven-day **preview build artifacts**, not a production
 release/channel. Windows executables have no Authenticode signature or antivirus

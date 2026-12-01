@@ -15,6 +15,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable")
     args = parser.parse_args()
+    # Xvfb alone has no window manager to deliver _NET_CLOSE_WINDOW. Use a
+    # real minimal WM so this proves normal Qt close, not SIGTERM/XKillClient.
+    manager = None
+    if os.name != "nt":
+        manager = subprocess.Popen(["openbox", "--sm-disable"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
     child = subprocess.Popen([str(Path(args.executable).resolve())], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     found = False
     try:
@@ -49,6 +55,9 @@ def main():
         if child.poll() is None:
             child.kill()
             child.wait(timeout=5)
+        if manager is not None:
+            manager.terminate()
+            manager.wait(timeout=5)
 
 
 if __name__ == "__main__":
