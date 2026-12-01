@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Entware VPN/update panel (source readiness, 2026-12-01)
 
+- Add light/dark theme switching with a soft slate palette and a remembered
+  browser preference, available both before and after login.
 - Add a light Russian-first VPN/Updates UI with local assets, HTTPS, separate
   authentication, strict request protection and detached persistent jobs.
 - Share CLI actions with profile/source selection, subscription scheduling,

@@ -1,4 +1,24 @@
 'use strict';
+const themeButton = document.getElementById('theme-toggle');
+function applyTheme(theme) {
+  const dark = theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.getElementById('theme-label').textContent = dark ? 'Светлая' : 'Тёмная';
+  const action = dark ? 'Включить светлую тему' : 'Включить тёмную тему';
+  themeButton.setAttribute('aria-label', action);
+  themeButton.title = action;
+}
+let savedTheme = 'light';
+try { savedTheme = localStorage.getItem('routerkit-theme') || 'light'; } catch (_) {}
+applyTheme(savedTheme);
+themeButton.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(theme);
+  try { localStorage.setItem('routerkit-theme', theme); } catch (_) {}
+});
+window.addEventListener('storage', event => {
+  if (event.key === 'routerkit-theme' || event.key === null) applyTheme(event.newValue);
+});
 const $ = id => document.getElementById(id);
 const state = {csrf: null, snapshot: null, busy: false, sourceKind: 'json', sourceNodes: null, update: null};
 const errors = {

@@ -7,12 +7,56 @@
   --line:#dce5e2;
   --soft:#f4f8f6;
   --red:#a53d32;
+  --page:#fff;
+  --surface:#fff;
+  --field:#fff;
+  --raised:#fff;
+  --control-line:#bfcfca;
+  --primary-ink:#fff;
+  --focus:#9fd7cb;
+  --placeholder:#8b9592;
+  --pending:#d4a149;
+  --success:#2d9b72;
+  --notice-bg:#f0f8f4;
+  --notice-line:#b3d8cc;
+  --error-bg:#fff5f2;
+  --error-line:#e4c0b5;
+  --selected-shadow:#18232208;
+  --dialog-shadow:#183e3220;
+  --backdrop:#152c2255;
   --radius:8px;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   font-size:15px;
   line-height:1.5;
   color:var(--ink);
-  background:#fff
+  background:var(--page)
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --page:#26313c;
+  --surface:#2d3a46;
+  --field:#293540;
+  --raised:#374654;
+  --ink:#edf3f5;
+  --muted:#bac8d0;
+  --teal:#78d6c8;
+  --teal-hover:#94e4d8;
+  --line:#485b69;
+  --soft:#303e4b;
+  --red:#f0aaa0;
+  --control-line:#596d7b;
+  --primary-ink:#163b36;
+  --focus:#9ce0d5;
+  --placeholder:#afbec8;
+  --pending:#edc477;
+  --success:#80d3a6;
+  --notice-bg:#2b4544;
+  --notice-line:#527b73;
+  --error-bg:#473539;
+  --error-line:#916968;
+  --selected-shadow:#17212a30;
+  --dialog-shadow:#14212d60;
+  --backdrop:#16222cb3
 }
 * {
   box-sizing:border-box
@@ -27,9 +71,9 @@ button {
   cursor:pointer;
   min-height:42px;
   padding:8px 18px;
-  border:1px solid #bfcfca;
+  border:1px solid var(--control-line);
   border-radius:var(--radius);
-  background:#fff;
+  background:var(--surface);
   color:var(--ink);
   font-weight:600;
   transition:background .15s,border-color .15s
@@ -45,7 +89,7 @@ button:disabled {
 button.primary {
   background:var(--teal);
   border-color:var(--teal);
-  color:#fff
+  color:var(--primary-ink)
 }
 button.primary:hover {
   background:var(--teal-hover)
@@ -60,19 +104,19 @@ button.text {
 input,select {
   min-height:42px;
   padding:8px 11px;
-  border:1px solid #bfcfca;
+  border:1px solid var(--control-line);
   border-radius:6px;
-  background:#fff;
+  background:var(--field);
   color:var(--ink);
   min-width:0;
   max-width:100%
 }
 input:focus,select:focus,button:focus-visible,a:focus-visible {
-  outline:3px solid #9fd7cb;
+  outline:3px solid var(--focus);
   outline-offset:3px
 }
 input::placeholder {
-  color:#8b9592
+  color:var(--placeholder)
 }
 h1,h2,h3,p {
   margin:0
@@ -149,13 +193,39 @@ nav {
   background:transparent
 }
 .tab.selected {
-  background:#fff;
+  background:var(--raised);
   border-color:var(--line);
-  box-shadow:0 1px 2px #18232208;
+  box-shadow:0 1px 2px var(--selected-shadow);
   color:var(--teal)
 }
-#logout {
+.header-actions {
+  display:flex;
+  align-items:center;
+  gap:12px;
   margin-left:auto
+}
+.theme-toggle {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:8px 12px;
+  font-size:13px;
+  white-space:nowrap;
+  border-color:var(--line);
+  background:var(--soft)
+}
+.theme-toggle svg {
+  flex-shrink:0
+}
+.theme-sun,
+:root[data-theme="dark"] .theme-moon {
+  display:none
+}
+:root[data-theme="dark"] .theme-sun {
+  display:block
+}
+.runtime,.device-list,.surface,.login-panel,.update-panel {
+  background:var(--surface)
 }
 main {
   padding-top:40px
@@ -188,11 +258,11 @@ main {
   height:9px;
   border-radius:50%;
   display:inline-block;
-  background:#d4a149;
+  background:var(--pending);
   flex-shrink:0
 }
 .dot.good {
-  background:#2d9b72
+  background:var(--success)
 }
 .runtime .dot {
   width:11px;
@@ -354,16 +424,16 @@ footer button.text {
   font-size:12px
 }
 .notice {
-  border:1px solid #b3d8cc;
-  background:#f0f8f4;
+  border:1px solid var(--notice-line);
+  background:var(--notice-bg);
   padding:12px 16px;
   border-radius:var(--radius);
   margin-bottom:24px;
   overflow-wrap:anywhere
 }
 .notice.error {
-  background:#fff5f2;
-  border-color:#e4c0b5;
+  background:var(--error-bg);
+  border-color:var(--error-line);
   color:var(--red)
 }
 .intro {
@@ -431,15 +501,17 @@ footer button.text {
   margin-top:8px
 }
 dialog {
+  background:var(--surface);
+  color:var(--ink);
   padding:28px;
   border:1px solid var(--line);
   border-radius:12px;
   max-width:560px;
   width:calc(100% - 32px);
-  box-shadow:0 20px 80px #183e3220
+  box-shadow:0 20px 80px var(--dialog-shadow)
 }
 dialog::backdrop {
-  background:#152c2255
+  background:var(--backdrop)
 }
 dialog p {
   margin-top:12px
@@ -504,8 +576,8 @@ dialog hr {
   .brand {
     font-size:24px
   }
-  #logout {
-    order:1
+  .header-actions {
+    gap:4px
   }
   nav {
     order:2;

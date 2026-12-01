@@ -8,6 +8,10 @@ standard library and local HTML/CSS/JavaScript. It has two sections: **VPN** and
 console, RCI passthrough or path editor on the router. This is source/synthetic
 readiness, not a production channel, firmware matrix or new hardware acceptance.
 
+The header includes a light/dark theme switch, also available before login. The
+dark palette uses soft slate surfaces rather than black. The light theme is the
+default; the browser remembers your choice locally across reloads and login.
+
 ## First installation and home access
 
 First complete the accepted RouterKit runtime installation and [package
