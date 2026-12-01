@@ -1073,13 +1073,17 @@ def _disable_autostart_locked(paths: AutostartPaths) -> TransactionResult:
 
 def enable_autostart(paths, **kwargs):
     from routerkit_control import mutation
+    from routerkit_mutation import require_source_consistent
     with mutation(paths.target_root):
+        require_source_consistent(paths.target_root)
         return _enable_autostart_locked(paths, **kwargs)
 
 
 def disable_autostart(paths):
     from routerkit_control import mutation
+    from routerkit_mutation import require_source_consistent
     with mutation(paths.target_root):
+        require_source_consistent(paths.target_root)
         return _disable_autostart_locked(paths)
 
 

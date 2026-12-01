@@ -1946,6 +1946,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    panel = subparsers.add_parser("panel", help="Light HTTPS VPN/update panel; setup, status, disable, action")
+    panel.add_argument("panel_args", nargs=argparse.REMAINDER)
+
     update = subparsers.add_parser("update", help="Authenticated RouterKit + Xray release transaction")
     from routerkit_update import add_arguments
     add_arguments(update)
@@ -2360,6 +2363,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args[:1] == ["panel"]:
+        from routerkit_panel import main as panel_main
+        return panel_main(raw_args[1:])
     if raw_args[:1] == ["update"]:
         from routerkit_update import main as update_main
         return update_main(raw_args[1:])

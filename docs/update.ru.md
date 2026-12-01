@@ -5,7 +5,7 @@
 `routerkit update check|plan|apply|status|rollback` использует единый
 детерминированный package backend. Это source/CI functionality: production trust
 key, подписанный канал и production package этим изменением не публикуются.
-Лёгкая панель остаётся в плане. Честный default — `TRUST_NOT_CONFIGURED`.
+[Лёгкая VPN/update панель](panel.ru.md) реализована в исходниках и использует этот же backend. Честный default — `TRUST_NOT_CONFIGURED`.
 
 ## Путь package update
 

@@ -408,6 +408,24 @@ def adopt(root, repo, *, device, runtime=None, archive=None):
                 c.mkdir(root, (root / name).parent)
             return execute(root, before, after, generation, runtime)
 
+def panel_compatibility(root, files, generation):
+    """Panel state/supervisor stay outside frozen tuple ABI 1 and survive rollback.
+
+    Never strand an installed panel on a package without compatible entry/assets,
+    or replace its stable bootstrap through a generation update.
+    """
+    if not (root / "etc/routerkit/panel/config.json").exists():
+        return
+    required = {"scripts/routerkit_home.py", "scripts/routerkit_home_native.py",
+                "scripts/routerkit_panel.py", "scripts/routerkit_panel_boot.py",
+                "assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"}
+    if not required.issubset(files):
+        raise c.ControlError("PANEL_PACKAGE_HANDOFF", 1)
+    installed = c.read(root / "lib/routerkit/panel-v1/routerkit_panel_boot.py")[0]
+    if c.read(generation / "scripts/routerkit_panel_boot.py")[0] != installed:
+        raise c.ControlError("PANEL_BOOT_ABI_HANDOFF", 1)
+
+
 def apply(root, value, staged, *, archive=None, runtime=None, verified_trust=None):
     runtime = runtime or Runtime()
     c.verify_tree(staged, value["files"])
@@ -415,6 +433,9 @@ def apply(root, value, staged, *, archive=None, runtime=None, verified_trust=Non
     with c.locked(root), interrupted():
         if os.path.lexists(root / c.JOURNAL):
             c.recover(root)
+        from routerkit_mutation import require_source_consistent
+        require_source_consistent(root)
+        panel_compatibility(root, value["files"], staged)
         accepted, old_generation = c.active(root)
         runtime.guard(root, accepted["storage"])
         installed_entrypoints(root)
@@ -458,9 +479,13 @@ def rollback(root, runtime=None):
         if os.path.lexists(root / c.JOURNAL):
             c.recover(root)
             return "RECOVERED"
+        from routerkit_mutation import require_source_consistent
+        require_source_consistent(root)
         accepted, _ = c.active(root)
         runtime.guard(root, accepted["storage"])
         receipt = c.decode(c.read(root / PREVIOUS)[0])
+        previous_active = c.decode(c.read(root / c.STATE / "tuple" / receipt["entries"][c.ACTIVE]["before"]["sha256"])[0])
+        panel_compatibility(root, previous_active["files"], root / c.RELEASES / previous_active["release"])
         if receipt["phase"] != "committed":
             raise c.ControlError("NO_COMMITTED_ROLLBACK", 1)
         receipt["phase"] = "mutating"

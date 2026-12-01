@@ -4,11 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Entware VPN/update panel (source readiness, 2026-12-01)
+
+- Add light/dark theme switching with a soft slate palette and a remembered
+  browser preference, available both before and after login.
+- Add a light Russian-first VPN/Updates UI with local assets, HTTPS, separate
+  authentication, strict request protection and detached persistent jobs.
+- Share CLI actions with profile/source selection, subscription scheduling,
+  routing exceptions, exact selected native-device transactions and the signed
+  RouterKit/Xray updater. Preserve slots, sources, overrides and disabled modes.
+- Keep frozen control ABI 1 unchanged; guard stable panel bootstrap compatibility
+  across package update/rollback and restart the web daemon on generation change.
+- Document client certificate trust/native remote-access handoffs and private
+  recovery boundaries. Synthetic tests/browser QA do not add router acceptance,
+  a firmware matrix, production authority or a channel.
+
 ### Package update backend
 - Add secret-safe check/plan/apply/status/rollback and one-time accepted-runtime adoption, with authenticated Ed25519 release metadata and a deterministic unsigned package builder.
 - Keep frozen recovery ABI separate from immutable runtime generations; journal and restore the complete accepted tuple before importing active code or normal boot startup.
 - Share writer exclusion across install/bootstrap/routing/autostart/subscription; prove old epoch exit before executable replacement and new epoch/listeners/direct/all-profile HTTPS before commit.
-- Preserve JSON slots/config fragments/direct/source bindings and accepted init/cron modes; bound retained generations, refuse drift and retain UNPROVEN checkpoints. No production authority/channel/package publication, panel or new hardware acceptance.
+- Preserve JSON slots/config fragments/direct/source bindings and accepted init/cron modes; bound retained generations, refuse drift and retain UNPROVEN checkpoints. No production authority/channel/package publication or new hardware acceptance.
 
 ### JSON input and Xray pin
 - Pin official stable Xray v26.11.9 for Linux arm64 with independently verified archive SHA-256; preserve existing bootstrap integrity and binary rollback gates.

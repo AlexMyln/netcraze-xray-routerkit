@@ -30,6 +30,10 @@ REQUIRED = {"scripts/routerkit.py", "scripts/routerkit_control.py", "scripts/rou
             "scripts/routerkit_subscription.py", "scripts/routerkit_subscription_check.py",
             "scripts/routerkit_update_candidate.py", "templates/S23xray-direct", "manifests/xray-artifacts.json"}
 
+PANEL_FILES = {"scripts/routerkit_home.py", "scripts/routerkit_home_native.py",
+               "scripts/routerkit_panel.py", "scripts/routerkit_panel_boot.py",
+               "assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"}
+
 def fail(code):
     raise ControlError(code, 1)
 
@@ -100,6 +104,8 @@ def validate_metadata(data, *, now=None, minimum=1):
     files = value["files"]
     if not isinstance(files, dict) or not REQUIRED.issubset(files) or not len(files) <= MAX_ENTRIES:
         fail("FILES_INVALID")
+    if PANEL_FILES.intersection(files) and not PANEL_FILES.issubset(files):
+        fail("PANEL_FILES_INCOMPLETE")
     bundle = value["worker_bundle"]
     if (not isinstance(bundle, list) or not 1 <= len(bundle) <= 32 or len(bundle) != len(set(bundle))
             or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.py", name) or "scripts/" + name not in files for name in bundle)
@@ -131,7 +137,8 @@ def allowed_content(name):
         return False
     return (bool(re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.(py|sh)", name))
             or name in ("templates/S23xray-direct", "manifests/xray-artifacts.json")
-            or bool(re.fullmatch(r"routing/services/[a-z0-9_-]+\.json", name)))
+            or bool(re.fullmatch(r"routing/services/[a-z0-9_-]+\.json", name))
+            or name in ("assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"))
 
 def unpack(archive, value, destination):
     data, _ = read(archive, MAX_PACKAGE)
@@ -199,8 +206,8 @@ def build(source, output, *, version, sequence, expires, source_commit, package_
     """Unsigned reproducible public payload; signing authority stays external."""
     import check_public_data as guard
     source, output = Path(source), Path(output)
-    names = sorted([p.relative_to(source).as_posix() for folder in ("scripts", "templates", "manifests", "routing/services")
-                    for p in (source / folder).iterdir() if allowed_content(p.relative_to(source).as_posix())])
+    names = sorted([p.relative_to(source).as_posix() for folder in ("scripts", "templates", "manifests", "routing/services", "assets/panel")
+                    for p in ((source / folder).iterdir() if (source / folder).is_dir() else ()) if allowed_content(p.relative_to(source).as_posix())])
     files, contents = {}, {}
     for name in names:
         data, _ = read(source / name, MAX_FILE)

@@ -19,7 +19,7 @@ RouterKit installs and operates Xray client profiles on supported Netcraze/Keene
 | Subscription refresh | Separate opt-in HTTPS worker on the router every two hours, with exact JSON-identity bindings |
 | Installation | Validate a full unpublished candidate, publish configs/init, start or restart Xray, verify runtime, then run healthcheck |
 | Client routing | Native Proxy → native policy → explicitly selected registered client; SOCKS alone does not route a client |
-| Updates | Authenticated package updater backend + durable tuple recovery; no production channel/panel or new hardware acceptance yet |
+| Updates | Authenticated package updater backend + durable tuple recovery; light HTTPS VPN/update panel in source; no production channel or new hardware acceptance yet |
 
 [JSON input and migration](docs/json-profiles.md) defines supported full-config boundaries, exact identities and one-step export of installed JSON. URI/text/Base64 inputs and the old wizard are removed. Unsupported DNS/routing/proxy/file dependencies fail closed; local slots, loopback listeners and native bindings remain RouterKit-owned.
 
@@ -120,3 +120,5 @@ python3 scripts/validate_routerkit_platform_compatibility.py
 CI checks syntax, offline behavior and public data. Compatibility-specific tests retain Python 3.8 coverage; the full suite runs on the primary Python job. Hardware canary tools and historical evidence are indexed in the [documentation](docs/README.md).
 
 MIT license. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- [Entware VPN / updates panel](docs/panel.md)

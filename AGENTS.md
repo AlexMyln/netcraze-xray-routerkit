@@ -406,7 +406,7 @@ frozen entrypoints for an existing accepted runtime. Check/plan must not execute
 target code or write `/opt`; runtime mutation requires the accepted root/USB EXT4/arm64
 target and trusted prerequisites. Never bypass signatures, exact pins, shared writer
 lock or durable recovery. No production trust/channel/package is provisioned by
-source/CI readiness. The Entware panel in [the roadmap](docs/roadmap.md) remains planned.
+source/CI readiness. The [Entware VPN/update panel](docs/panel.md) is implemented in source; its certificate trust/native remote HTTPS handoffs and hardware acceptance remain explicit. Frozen control-v1 bytes/ABI must not change for the panel. Panel mutations use the common CLI allowlist, detached durable jobs and the existing shared writer lock; never add a console/RCI/path passthrough or preview bypass to production.
 A checkout refresh does not update an already copied subscription worker;
 explicit `subscription enable --yes` performs refresh/verification and installs
 that compatible bundle. Subscription source enrollment/scheduling is not

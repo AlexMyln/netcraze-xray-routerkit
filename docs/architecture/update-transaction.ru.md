@@ -126,3 +126,5 @@ USB и management path. Hardware/filesystem corruption протокол не и�
 подготовке candidate оставляет принятый runtime; неизвестные staging остатки
 дают handoff, а не рекурсивное удаление чужих файлов. Это package updater,
 не firmware installer и не unattended apply.
+
+[VPN/update панель](../panel.ru.md) использует этот же backend без изменения control-v1. Auth/access state и stable supervisor панели вне frozen tuple ABI 1; package apply/rollback проверяют их совместимость до mutation.
