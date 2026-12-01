@@ -45,7 +45,10 @@ PySide6 Essentials 6.8.3 и PyInstaller 6.12.0. Целевые desktop-сист�
 
 В portable-каталоге находятся Python и Qt: пользователю не нужны Python/Git/Node.
 Распаковывайте Actions artifact целиком. Linux требует графическую сессию,
-EGL, xkbcommon/XCB; headless QA использует Xvfb и Openbox для native close. Qt остаётся shared-библиотеками,
+EGL, xkbcommon/XCB; headless QA использует Xvfb и Openbox для native close.
+Внутренний `tar.gz` Linux artifact сохраняет executable permissions при
+графической распаковке; внешний Actions ZIP сам по себе их не сохраняет.
+Qt остаётся shared-библиотеками,
 с уведомлениями лицензий и возможностью замены.
 
 Actions artifacts хранятся семь дней и являются **preview build artifacts**,

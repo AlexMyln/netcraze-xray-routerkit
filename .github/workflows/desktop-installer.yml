@@ -56,10 +56,13 @@ jobs:
       - name: Linux packaged window smoke
         if: runner.os == 'Linux'
         run: xvfb-run -a python desktop/packaging/smoke.py app-dist/RouterKit-Installer/RouterKit-Installer
+      - name: Preserve Linux executable modes for graphical extraction
+        if: runner.os == 'Linux'
+        run: python desktop/packaging/archive.py --source app-dist --destination portable
       - name: Upload inspected public preview only
         uses: actions/upload-artifact@v4
         with:
           name: RouterKit-Installer-${{ runner.os }}-x64-preview
-          path: app-dist/
+          path: ${{ runner.os == 'Linux' && 'portable/' || 'app-dist/' }}
           if-no-files-found: error
           retention-days: 7

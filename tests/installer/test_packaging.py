@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import hashlib
+import json
+import tarfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -15,10 +18,33 @@ spec.loader.exec_module(build)
 smoke_spec = importlib.util.spec_from_file_location("installer_smoke", ROOT / "desktop/packaging/smoke.py")
 smoke = importlib.util.module_from_spec(smoke_spec)
 smoke_spec.loader.exec_module(smoke)
+archive_spec = importlib.util.spec_from_file_location("installer_archive", ROOT / "desktop/packaging/archive.py")
+portable = importlib.util.module_from_spec(archive_spec)
+archive_spec.loader.exec_module(portable)
 AVAILABLE = importlib.util.find_spec("PyInstaller") is not None
 
 
 class PayloadTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Linux portable mode preservation")
+    def test_linux_archive_preserves_exec_bit_and_rejects_manifest_drift(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            app = source / "RouterKit-Installer"
+            app.mkdir(parents=True)
+            executable = app / "RouterKit-Installer"
+            executable.write_bytes(b"synthetic ELF placeholder")
+            executable.chmod(0o755)
+            records = {"RouterKit-Installer": {"sha256": hashlib.sha256(executable.read_bytes()).hexdigest(), "size": executable.stat().st_size}}
+            (source / "artifact-manifest.json").write_text(json.dumps({"files": records}))
+            result = portable.archive(source, root / "output")
+            with tarfile.open(result) as tar:
+                member = tar.getmember("RouterKit-Installer/RouterKit-Installer")
+                self.assertEqual(member.mode, 0o755)
+                self.assertEqual(member.uid, 0)
+            executable.write_bytes(b"changed")
+            with self.assertRaisesRegex(RuntimeError, "ARTIFACT_CONTENT_CHANGED"):
+                portable.archive(source, root / "other-output")
     def test_linux_close_uses_normal_window_manager_event(self):
         with patch.object(smoke.subprocess, "run") as run:
             smoke.linux_close("123")
