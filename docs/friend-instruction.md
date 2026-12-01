@@ -1,62 +1,22 @@
-# End-user instruction: client internet modes
+# Switching an accepted client's internet policy
 
-The router has separate internet modes for one selected client device.
+[Русский](friend-instruction.ru.md) · [Native routing guide](netcraze-ui.md)
 
-Other devices remain on the normal/default internet connection.
+Use this only after the operator has configured and verified policies for your selected device. The names below are examples, not settings to create automatically. Your installation may have one, two or three profiles; use only the accepted ones.
 
-## Normal mode
+| Intended mode | Example policy |
+|---|---|
+| Primary profile | `CLIENT-PROFILE-A` |
+| First fallback, if configured | `CLIENT-PROFILE-B` |
+| Second fallback, if configured | `CLIENT-PROFILE-C` |
+| Ordinary direct path | The operator-confirmed direct/Default policy |
 
-Use:
+In the router's client settings, select the policy for **that registered client only**. Do not assign the whole segment or alter the policy's connection list. Fallback profile names do not mean automatic failover between separate policies.
 
-**CLIENT-PROFILE-A**
+If the primary profile is unavailable, choose an accepted fallback. To return to direct Internet, use the policy the operator confirmed is direct. Default may include explicitly configured proxy fallbacks, so its name alone is not a direct-path guarantee.
 
-This is the main mode.
+Check the websites/apps you actually use and their DNS/HTTPS behavior. An IP-check website is only additional evidence: equal IPs do not establish a fault, and different IPs do not prove the intended policy. Some destinations may intentionally bypass VPN through local direct-routing rules.
 
-## Backup modes
+Do not change Proxy interfaces, policy contents, Default priorities, USB, Entware/Xray, subscription source or firewall settings. Do not unplug the Entware USB drive. Do not send subscription links, screenshots of credentials or raw logs to public issues.
 
-If the normal mode does not work, switch the selected client to:
-
-**CLIENT-PROFILE-B**
-
-or:
-
-**CLIENT-PROFILE-C**
-
-## Direct mode
-
-To disable proxy/VLESS for the selected client, return it to the default policy.
-
-Then the client will use the normal SIM/WAN connection like other devices.
-
-## Check current IP
-
-Open on the selected client:
-
-```text
-https://api.ipify.org
-```
-
-If the IP differs from the direct SIM/WAN IP, the client is using one of the proxy modes.
-
-## Do not touch
-
-Do not change or delete:
-
-- `XRAY-PROFILE-A`
-- `XRAY-PROFILE-B`
-- `XRAY-PROFILE-C`
-- `CLIENT-PROFILE-A`
-- `CLIENT-PROFILE-B`
-- `CLIENT-PROFILE-C`
-- default policy
-- USB drive
-- OPKG / Entware / Xray settings
-
-## Fast recovery
-
-If the selected client's internet stops working:
-
-1. Open the router Web UI.
-2. Find the selected client device.
-3. Move it back to the default policy.
-4. Test internet access again.
+If the selected client's Internet fails, switch that client to its accepted direct policy and test again. If direct also fails, preserve the router settings and ask the operator to check ordinary connectivity. Keep other clients on their accepted policies.

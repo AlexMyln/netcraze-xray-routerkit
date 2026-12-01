@@ -1,0 +1,73 @@
+# Текущая архитектура и ограничения
+
+[English](overview.md) · [Документация](../README.ru.md)
+
+Эта страница описывает репозиторий после исправлений subscription/runtime/install. Реализованное поведение отделено от [следующих этапов](../roadmap.ru.md); новая аппаратная приёмка не заявляется.
+
+## Данные и выполнение
+
+```text
+защищённый VLESS/HTTPS source
+  -> profile-source resolver/parser и явный выбор
+  -> приватный input генератора
+  -> 03_inbounds.json + 04_outbounds.json + 05_routing.json
+  -> strict plan -> optional pinned bootstrap -> preflight -> backup
+  -> проверка полного candidate -> публикация configs/init -> runtime verification
+  -> healthcheck -> optional autostart enable
+
+127.0.0.1 SOCKS -> native Proxy -> native policy -> выбранный зарегистрированный клиент
+
+защищённый регулярный HTTPS source + точные привязки имён узлов
+  -> cron worker на роутере -> staged outbound update -> runtime/HTTPS checks
+```
+
+Owner-only `routerkit.local-endpoints.v1`, создаваемый генератором, содержит только RouterKit slots/labels, loopback ports и protocol. Это детерминированный input native planner, а не подписка или инвентаризация клиентов.
+
+| Компонент | Чем управляет | Чего не доказывает/не делает |
+|---|---|---|
+| `routerkit.py setup` | Защищённый source/reuse, private generation, strict plan и явные router stages | Native policy apply и приёмка выбранного клиента |
+| `routerkit_bootstrap_apply.py` | Недостающие фиксированные prerequisites, pinned archive/hash/version, замена/откат binary | Restart runtime, проверка трафика, обновление всего RouterKit |
+| `routerkit_install.py` | Полный candidate, сохранённые direct rules, публикация configs/init, проверенный start/restart | Замена binary, native policy writes, автоматическое power-loss recovery |
+| `routerkit_healthcheck.py` | Настроенные профили, identity процесса/socket ownership, direct и per-profile HTTPS | Native assignment, реальный клиент либо reboot |
+| `routerkit_autostart.py` | Init modes, проверенный launcher и строгая runtime verification | Reboot роутера или native policies |
+| `routerkit_subscription.py` | Source/bindings, outbound-only refresh, копия worker, cron и recovery одной предыдущей версии | Upgrade RouterKit/Xray/firmware |
+| Native planner/adapters | Точные reuse/conflict/delta и проверка read-back/save | Разрешение выбрать лишних клиентов либо менять Default |
+| `live-install` | Ограниченный stage receipt, runtime locus, evidence, handoff и финальные gates | Отсутствующие transport capabilities либо неявный `/opt` рабочей станции |
+
+## Профили и граница JSON
+
+Текущий ввод — VLESS Reality через TCP (`raw` нормализуется в TCP), с пустым flow либо `xtls-rprx-vision`. Parser принимает отдельные ссылки, текстовые/Base64-подписки и ссылки внутри JSON-строк. Полный произвольный Xray JSON, XHTTP settings или плоский VLESS settings object не являются форматом импорта этой версии. Генератор использует прежнюю форму `vnext`.
+
+Локальных slots от одного до трёх. Общий runtime parser отклоняет неверные/дублирующиеся slots, неподдерживаемые порты и SOCKS не на `127.0.0.1`. Core, autostart, healthcheck и скопированный bundle подписки используют общий FD scanner: до 4096 entries, fail closed при превышении bound либо недоступном ownership evidence. CLI monkeypatch не нужен.
+
+## Установка и границы отката
+
+Installer копирует дополнительные существующие fragments в неопубликованный private candidate, заменяет там три generated fragments и восстанавливает persistent direct overrides через routing module. Полный `xray run -test` выполняется до записи активных configs/init. Перед публикацией проверяется drift активных configs/init. При ошибке публикации/start выполняется попытка восстановления configs/init и ранее проверенного runtime. Успешный restart обязан доказать новый process epoch.
+
+Чистая установка запускает runtime вручную через проверенный init; executable bit для загрузки остаётся выключенным до healthcheck и явного autostart enable. Healthcheck требует direct HTTPS и HTTPS через каждый настроенный SOCKS, не позволяет curl rc/proxy bypass обойти проверку и даёт ненулевой результат при обязательной ошибке. Firewall summaries диагностические и не доказывают firewall policy.
+
+Транзакции раздельные:
+
+- Binary bootstrap откатывает binary; добавленные packages могут остаться.
+- Config install сохраняет private checkpoint под `/opt/backups/xray-routerkit-install-*`, прежние configs/init и metadata режимов. Он использует общий lock с подпиской. Единой атомарной транзакции с bootstrap либо последующим healthcheck нет.
+- Healthcheck сообщает об отказе, но не отменяет завершённый install. Autostart после этого не включается.
+- Subscription refresh меняет только `04_outbounds.json`, сохраняя durable journal одной предыдущей версии. Следующий запуск worker восстанавливает pending journal до нового fetch. Это не универсальный recovery hook перед загрузкой.
+
+Код `3` config install означает недоказанный откат, в том числе при неудачном start, когда PID receipt не позволяет доказать cleanup. Сохраните checkpoint и management path. `SIGKILL`, потеря питания и сбой host/kernel не могут выполнить in-process rollback installer. См. [восстановление](../restore.ru.md).
+
+## Runtime locus и native transport
+
+Runtime writes выполняются в Linux/Entware shell целевого роутера, на принятом `aarch64`/`arm64` пути и реальном предназначенном `/opt`. Каталог `/opt` рабочей станции не является target runtime.
+
+`live-install --runtime-mode local-router` — явный target-side mode. `--transport external` выбирает native configuration transport и по умолчанию использует безопасный `external-evidence`; он не разрешает локальные runtime commands. Для adoption уже установленного runtime нужны свежие ограниченные evidence и точный endpoint manifest. Иначе требуется handoff к shell-capable target transport. Недостающие typed component/reboot/client capabilities дают именованные handoff, а не browser fallback или придуманные native commands.
+
+Native операции используют protected snapshots, минимальную delta RouterKit, проверку read-back и save только после подтверждения running state. Перемещаются только выбранные клиенты. Native plan/simulation сам по себе не выполняет live write. См. [live runbook](../live-install-runbook.ru.md) и [external transport](netcraze-external-transport.ru.md).
+
+## Доказательства совместимости
+
+- [Platform manifest и audit](../hardware/platform-compatibility.ru.md) — статический снимок от 2026-08-23; source-ready labels не являются hardware validation.
+- [Postmortem NC-3812 от 2026-09-09](../postmortems/2026-09-09-nc3812-live-install.md) описывает установку и reboot recovery на NetcrazeOS 5.1.5. Состояние issues историческое; поздние scanner fixes не переписывают это событие.
+- [Subscription record от 2026-10-31](../hardware/subscription-refresh-acceptance-2026-10-31.md) описывает ограниченные worker/cron checks на установленном runtime без новой reboot или real-client приёмки.
+- Более новые shared-scanner/config-install changes имеют offline/synthetic regression и CI evidence. Они не распространяют датированные hardware records на каждую ревизию, модель или прошивку.
+
+NetcrazeOS 5.1.5 — предварительная историческая нижняя граница будущей матрицы, а не заявление о поддержке всех следующих прошивок. Нужна проверенная комбинация model/build/operation. Актуализация каталога и новая аппаратная приёмка относятся к отдельному этапу.

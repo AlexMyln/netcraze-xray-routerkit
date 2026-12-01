@@ -1,5 +1,8 @@
 # RouterKit: боевой runbook установки
 
+[English](live-install-runbook.md) · [Текущая архитектура](architecture/overview.ru.md)
+
+
 Этот документ — **короткий production-путь** для оператора или AI/automation-агента, который устанавливает RouterKit на поддерживаемый роутер семейства Netcraze/Keenetic.
 
 Сначала прочитайте и соблюдайте корневой [`AGENTS.md`](../AGENTS.md). Он является нормативным контрактом поведения агента. Этот runbook превращает его правила в последовательность установки.
@@ -167,6 +170,10 @@ operation не нужен Entware SSH. Browser/Web UI не является fall
 существующий `/opt/etc/routerkit/routing-overrides.json` reconcile-ится
 существующим local-routing module. Ни один RU service pack автоматически не
 выбирается.
+
+Install проверяет полный candidate и persistent direct overrides до публикации, запускает/перезапускает и проверяет настроенный runtime, затем выполняет healthcheck до autostart. Поздняя ошибка healthcheck не отменяет завершённый install автоматически. См. [восстановление](restore.ru.md).
+
+Enrollment/расписание регулярной подписки — отдельная явная [subscription operation](subscription-refresh.ru.md); ни `setup`, ни `live-install` не выполняют её автоматически. Когда refresh входит в цель, включите этот target-side opt-in и его приёмку в scope/report. Existing-runtime adoption не получает source и не разрешает несвязанную subscription mutation.
 
 ## 3. Один ограниченный preflight
 

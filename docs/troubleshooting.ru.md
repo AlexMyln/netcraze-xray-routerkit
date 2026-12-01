@@ -1,98 +1,68 @@
-# Troubleshooting — RU
+# Диагностика
 
-## Xray не стартует
+[English](troubleshooting.md) · [Восстановление](restore.ru.md) · [Архитектура](architecture/overview.ru.md)
 
-Проверьте конфиг:
+Target checks выполняются только в Entware shell роутера через принятый management path. Configs, journals, raw preflight/firewall/process output и Xray logs храните приватно. Передавайте обезличенный stage/result, а не terminal dump. Не повторяйте пройденный этап без относящегося к нему drift.
 
-```sh
-/opt/sbin/xray run -test -confdir /opt/etc/xray/configs
-```
-
-Проверьте последние строки лога:
+## Начните с безопасного статуса
 
 ```sh
-tail -80 /opt/var/log/xray-direct.log
+python3 scripts/routerkit.py healthcheck
+python3 scripts/routerkit.py autostart --verify
+python3 scripts/routerkit.py subscription status
 ```
 
-## SOCKS слушает на 0.0.0.0
+Healthcheck read-only и обращается к сети. Неверный набор configured profiles, ошибка process/listener ownership либо обязательный direct/profile HTTPS failure дают ненулевой результат. Firewall summaries информационные. Проверяются только настроенные профили; `PORTS` не может скрыть профиль. Не выбранный второй/третий профиль не является missing-listener error.
 
-Это небезопасно. Остановите Xray:
+Autostart verify дополнительно требует проверенный enabled init state. Поэтому вручную работающий здоровый service с намеренно выключенным autostart может пройти healthcheck и не пройти autostart verify; сообщайте эти состояния раздельно.
+
+## Ошибка install либо healthcheck
+
+Определите точный этап. Rejected staging не меняет active configs. При publication/start failure выполняется попытка отката; код `3` / `UNPROVEN` требует ручного доказательства recovery. Ошибка healthcheck после completed install не отменяет его автоматически. Сохраните private checkpoint и не включайте autostart до PASS health.
+
+Только для приватной диагностики configs:
 
 ```sh
-sh /opt/etc/init.d/S23xray-direct stop
+set -eu
+umask 077
+DIAGNOSTIC_DIR="$(mktemp -d /opt/backups/routerkit-diagnostic.XXXXXX)"
+/opt/sbin/xray run -test -confdir /opt/etc/xray/configs > "$DIAGNOSTIC_DIR/xray-test.log" 2>&1
 ```
 
-Проверьте, что каждый inbound содержит:
+Test может записать секретный helper output локально; он не чинит и не запускает Xray. Изучайте файл приватно. Его и `/opt/var/log/xray-direct.log` нельзя вставлять в публичный отчёт. См. [восстановление по слоям](restore.ru.md).
 
-```json
-"listen": "127.0.0.1"
-```
+## Ошибка runtime либо listener ownership
 
-После исправления снова выполните:
+Проверьте PID receipt, ожидаемый executable и точный `run -confdir`, стабильный epoch и kernel listener ownership через разрешённую ограниченную диагностику. Одного PID или успешного init return недостаточно. Общий scanner уже используется core/autostart/worker и принимает до 4096 descriptors; превышение bound либо недоступное evidence дают fail closed. Не возвращайте исторический CLI shim или permissive ownership test.
 
-```sh
-/opt/sbin/xray run -test -confdir /opt/etc/xray/configs
-sh /opt/etc/init.d/S23xray-direct start
-```
+Если listener RouterKit открыт вне `127.0.0.1`, остановите доказанный процесс RouterKit проверенным launcher и восстановите validated loopback-only candidate. Не убивайте чужой listener вслепую, не открывайте SOCKS на LAN/WAN и не добавляйте transparent firewall routing в качестве исправления.
 
-## Появились firewall rules
+## Ошибка HTTPS
 
-Этот набор инструментов не должен создавать firewall-правила.
+- Direct HTTPS failure: через принятый transport проверьте обычные WAN/default route/DNS/TLS и доступность probe destination.
+- Отказ одного SOCKS profile: приватно проверьте retained source, поддерживаемые node parameters и upstream. Переименование/удаление source node требует явного исправления bindings.
+- Все SOCKS profiles не работают при PASS runtime ownership: проверьте source/egress/DNS reachability; presence listener не доказывает здоровье сервиса.
 
-Проверьте:
+Нельзя отключать TLS verification и обходить destination policy. Восстановленный старый outbound всё ещё может указывать на удалённый провайдером upstream.
 
-```sh
-iptables-save | grep -Ei 'xkeen|TPROXY|61219|1082|1083|1084'
-ip6tables-save | grep -Ei 'xkeen|TPROXY|61219|1082|1083|1084'
-```
+## Подписка не обновилась
 
-Не используйте:
+Проверьте `configured`, `enabled`, `scheduler_running`, `pending_recovery`, timestamps и result. Cron file не равен работающему scheduler. Fixed job использует время роутера; перед ожиданием tick проверьте его часы. Статический VLESS export обновляться не может, а полный Xray JSON input пока не поддержан.
 
-```sh
-xkeen -start
-```
+Installed bundle независим от Git checkout. Для его обновления доставьте проверенный совместимый checkout и явно повторите `subscription enable --yes`; команда выполняет немедленный настоящий refresh. Не удаляйте journal/source и не перепривязывайте по порядку узлов. См. [подписку](subscription-refresh.ru.md).
 
-## Proxy connection включён, но устройство идёт напрямую
+## SOCKS на роутере работает, маршрут клиента неверен
 
-Проверьте:
+Проверьте accepted native policy выбранного зарегистрированного клиента, единственный соответствующий Proxy path и смену identity из-за private/random MAC. Проверьте доступный из policy DNS: resolver, связанный только с direct PPPoE, может быть недоступен Proxy-only policy. Используйте deterministic native planner/read-back flow; не меняйте DNS либо Default наугад.
 
-- устройство назначено в правильную политику подключений;
-- политика подключений содержит только нужное proxy connection;
-- локальный SOCKS-порт Xray для этой политики запущен;
-- устройство не сменило MAC из-за private/random MAC;
-- Default policy не перехватывает устройство.
+Подтвердите настоящий domain DNS и HTTPS с клиента и при наличии policy sessions/counters. Отличие IP — только дополнительное evidence. Намеренные direct-routing overrides могут оставлять отдельные destinations прямыми.
 
-## После reboot Xray не запустился
+## После reboot
 
-Проверьте права init-скриптов:
+Подтвердите management, обычную сеть, предназначенный USB, literal `/opt`, Entware, Xray и configured listeners. Для включённого autostart ожидается executable reviewed `S23xray-direct` и non-executable `S24xray`; отсутствие S24 допустимо. Не чините failed mount записью runtime files в `/opt` на внутреннем storage.
 
-```sh
-ls -l /opt/etc/init.d/S23xray-direct
-ls -l /opt/etc/init.d/S24xray
-```
+После восстановления prerequisites можно явно использовать reviewed manual start для диагностики, затем healthcheck и autostart verification. Это само по себе не доказывает следующую перезагрузку. При включённом refresh отдельно проверьте cron startup. Не требуйте возвращения оператора в LAN, если RMM даёт необходимый transport.
 
-Ожидаемо:
+## Неожиданные firewall markers
 
-```text
-S23xray-direct -> 755
-S24xray        -> 644
-```
-
-Запустить вручную:
-
-```sh
-sh /opt/etc/init.d/S23xray-direct start
-```
-
-## Проверка здоровья
-
-```sh
-sh scripts/healthcheck.sh
-```
-
-Ожидаемо:
-
-- процесс Xray есть;
-- нужные порты слушают только `127.0.0.1`;
-- проверка firewall пустая по `xkeen|TPROXY|61219|1082|1083|1084`;
-- IP через SOCKS отличается от IP при прямом подключении.
+RouterKit не создаёт TPROXY/REDIRECT/xkeen rules. Приватно изучите существующие rules и их владельца, сохраните обычное соединение и удаляйте только явно понятный конфликт. Нельзя вызывать `xkeen -start` либо стирать весь firewall. Диагностический marker не разрешает расширять scope установки.

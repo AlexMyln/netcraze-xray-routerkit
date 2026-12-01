@@ -48,6 +48,11 @@ For a full installation whose goal includes per-device VPN policies, prefer this
 5. Run RouterKit bootstrap using the repository-pinned Xray artifact.
 6. Acquire the profile source through hidden input, protected file, or dedicated `ROUTERKIT_*` environment variable.
 7. Run generation, strict plan, preflight, backup, install, and healthcheck.
+   Installation validates the full unpublished candidate, including extra JSON
+   fragments and persisted direct overrides, before active config/init writes.
+   It starts/restarts and verifies Xray before healthcheck; no extra first-start
+   step is required. A later healthcheck failure does not automatically undo
+   the completed install. Keep autostart disabled on that failure.
 8. Enable RouterKit autostart only after healthcheck passes.
    For a recurring HTTPS subscription, also configure and enable the on-router
    `subscription` worker; see `docs/subscription-refresh.ru.md`. Preserve the
@@ -173,7 +178,7 @@ For Xray runtime, acceptable independent evidence includes:
 
 Do not tear down or reinstall a working service solely because a diagnostic helper has a known implementation limit.
 
-Historical note: the 2026-09-09 NC-3812 run exposed a false-negative when Xray owned more than 256 file descriptors. That defect was fixed in #37 with bounded high-FD coverage. Do not rediscover or reclassify the old 256-FD behavior as a current known limitation on a post-fix RouterKit checkout.
+Historical note: the 2026-09-09 NC-3812 run exposed a false-negative when Xray owned more than 256 file descriptors. The scanner fix originated in #37; the shared-core and standalone/copied-worker integration is fixed in #59. Core, autostart, healthcheck and subscription use the same scanner, with a strict fail-closed bound of 4096 entries and fresh-process regression coverage. The configured one-to-three-profile set is validated centrally. Do not rediscover the legacy limit or reintroduce a CLI-only monkeypatch. Above the real bound or on unreadable ownership evidence, fail closed rather than weakening the check.
 
 ## 10. Native Netcraze/Keenetic client routing
 
@@ -202,6 +207,13 @@ Take the relevant pre-change backup/checkpoint once when available. Verify it wh
 For native Netcraze/Keenetic configuration writes, prefer the saved/startup configuration as the rollback checkpoint when the management transport can retrieve it. A running-config snapshot is useful evidence but is not a substitute for knowing what a reboot would restore.
 
 Do not repeatedly block the same installation on a backup the operator explicitly waived or on a post-cutover downloadable artifact when the router's saved startup configuration and recovery path are already accepted for the current scope. Record the limitation accurately and continue within the operator's risk decision.
+
+Config installation retains a private checkpoint with old configs/init and
+original modes. Catchable apply failures attempt verified recovery; exit `3`
+means rollback is unproven, including an attempted start without PID cleanup
+proof. Preserve the checkpoint and management path. Install has no automatic
+whole-install power-loss/boot recovery. Subscription's separate single-generation
+journal is recovered on its next worker run, not by a general updater.
 
 Never restore a whole startup configuration from a different hardware model.
 
@@ -375,3 +387,24 @@ If the external agent cannot satisfy a RouterKit invariant with its current tool
 - do not report RouterKit complete when native client routing or another requested stage is still missing.
 
 The desired property is portability: **any competent agent should be able to read this repository and execute the same RouterKit contract without inventing its own architecture.**
+
+
+## 16. Current capability and public documentation boundaries
+
+Use [the current architecture](docs/architecture/overview.md) and existing CLI
+help together with owning code when writing operational instructions. Generated
+configs already use JSON, but the current source parser extracts VLESS links,
+including links inside JSON strings; it does not import full Xray JSON. The
+JSON-only transition, dual `vnext`/flat support, combined updater and Entware
+panel in [the roadmap](docs/roadmap.md) are planned work, not available commands.
+A checkout refresh does not update an already copied subscription worker;
+explicit `subscription enable --yes` performs refresh/verification and installs
+that compatible bundle. Subscription source enrollment/scheduling is not
+implicit in `setup` or existing-runtime adoption.
+
+Keep RU/EN operational guides aligned. Preserve dated hardware records as
+historical evidence; do not convert offline/CI PASS or preliminary NetcrazeOS
+5.1.5 evidence into support for every later model/firmware. Do not include real
+sources, credentials, configs, inventories, raw logs, operator-specific private report/checkpoint
+paths or personal commit email in public docs, PRs or artifacts. Use GitHub
+noreply for both author and committer and the publication guard before push.
