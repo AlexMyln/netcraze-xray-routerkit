@@ -114,6 +114,26 @@ class FirmwareEvidenceTests(unittest.TestCase):
             path = Path(tmp)/'duplicate.json';path.write_text('{"schema":1,"schema":2}')
             with self.assertRaises(f.EvidenceError): f.load(path)
 
+    def test_current_hardware_requires_eligible_model_and_exact_source_facts(self):
+        data=self.fresh()
+        record=dict(model='NC-3812',channel='main',display_version='5.1.10',exact_build='5.01.C.10.0-0',
+                    routerkit_revision=data['routerkit_revision'],xray_version=data['xray']['version'],
+                    observed_at=data['as_of'],source='synthetic-hardware-shape',operations=['bootstrap_install'],
+                    limitations=['Synthetic shape test only; no real hardware evidence'])
+        source=dict(id=record['source'],kind='hardware_record',location='docs/hardware/synthetic-example.md',
+                    retrieved_at=data['as_of'],sha256='0'*64,models=['NC-3812'],channel='main',
+                    facts={k:v for k,v in record.items() if k!='source'})
+        data['hardware'].append(record);data['sources'].append(source)
+        f.validate(data)
+        identity=dict(model='NC-3812',channel='main',display_version='5.1.10',exact_build='5.01.C.10.0-0',
+                      revision=data['routerkit_revision'],operation='bootstrap_install')
+        self.assertEqual(f.query(data,**identity)['hardware'],'currently_hardware_validated')
+        record['exact_build']='5.01.C.10.0-1'
+        with self.assertRaises(f.EvidenceError):f.validate(data)
+        record['exact_build']='5.01.C.10.0-0';record['model']='NC-1913';source['models']=['NC-1913']
+        source['facts']={k:v for k,v in record.items() if k!='source'}
+        with self.assertRaises(f.EvidenceError):f.validate(data)
+
     def test_packet_is_offline_nonexecuting_and_does_not_auto_enroll_native_or_cloud(self):
         identity = dict(model='NC-3812', channel='main', display_version='5.1.10', exact_build='5.01.C.10.0-0', revision=self.ledger['routerkit_revision'])
         result = f.packet(self.ledger, identity)

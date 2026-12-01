@@ -72,6 +72,11 @@ epoch. Полный fleet inventory не собирается.
 
 ## Порядок приёмки
 
+До panel setup в шаге 4 выполните isolated package prerequisites и accepted
+adoption/generation из шага 5 и update guide. Затем шаг 5 проверяет транзакции
+при доступной панели. Не запускайте panel setup на unadopted runtime и не
+создавайте production authority ради этого prerequisite.
+
 1. **Runtime:** существующие bootstrap → protected JSON source/selection → generator
    → strict plan → preflight/backup → полный candidate install → healthcheck →
    принятый autostart. Проверьте exact current pin, обе settings формы JSON и

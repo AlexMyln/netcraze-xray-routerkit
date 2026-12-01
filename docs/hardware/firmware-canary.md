@@ -71,6 +71,11 @@ the relevant epoch. Do not collect a fleet inventory.
 
 ## Ordered acceptance
 
+Before panel setup in step 4, complete the isolated package prerequisites and
+accepted adoption/generation described in step 5 and the update guide. Step 5
+then exercises transactions after the panel is available. Do not attempt panel
+setup on an unadopted runtime or provision production authority to satisfy it.
+
 1. **Runtime:** use existing bootstrap → protected JSON source/selection → generator
    → strict plan → preflight/backup → full candidate install → healthcheck → accepted
    autostart. Verify the current exact pin, both JSON settings forms and selected

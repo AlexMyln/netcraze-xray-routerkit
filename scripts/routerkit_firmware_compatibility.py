@@ -217,8 +217,11 @@ def validate(data):
             require(isinstance(h["limitations"], list) and h["limitations"], "hardware limitations")
             ref(h["source"], {"historical_record" if kind == "historical" else "hardware_record"}, h["model"])
             if kind == "hardware":
+                require(models[h["model"]]["classification"] == "source_reviewed_candidate", "excluded hardware promotion")
                 require(h["routerkit_revision"] == data["routerkit_revision"] and
                         h["xray_version"] == data["xray"]["version"], "stale hardware cannot validate current runtime")
+                record = ref(h["source"], {"hardware_record"}, h["model"], h["channel"])
+                require(record["facts"] == {k: v for k, v in h.items() if k != "source"}, "hardware source fact mismatch")
     for s in data["synthetic"]:
         keys(s, "source routerkit_revision operations firmware_scope result", "synthetic")
         ref(s["source"], {"synthetic_run"})
@@ -395,8 +398,11 @@ def main(argv=None):
                 identity["revision"] = a.routerkit_revision
                 result = query(data, **identity, operation=a.operation) if a.mode == "query" else packet(data, identity)
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        if a.mode == "query" and result["hardware"] != "currently_hardware_validated":
-            return 4
+        if a.mode == "query":
+            if (result["hardware"] != "currently_hardware_validated"
+                    or result["status"] in {"unsupported_firmware_scope", "unsupported_capability_handoff"}
+                    or result.get("native_contract") == "unsupported_exact_contract_needs_review"):
+                return 4
         return 0
     except (EvidenceError, OSError, UnicodeError, TypeError, KeyError):
         print("firmware evidence: invalid input or unsupported ledger", file=sys.stderr)
