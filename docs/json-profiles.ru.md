@@ -17,6 +17,10 @@ TLS/destination/SSRF/redirect проверками. URL со старым VLESS-
 одинаковые узлы должны быть уникальны. Повторные JSON keys, отсутствие identity,
 неподдерживаемая запись или неоднозначность отклоняют весь source. Parser не
 отфильтровывает неподходящие записи молча.
+Структурные keys, читаемые importer, требуют canonical spelling. Известные
+зависимости отклоняются независимо от регистра key; case-equivalent keys в
+структурном object неоднозначны при любом порядке. Имена HTTP headers остаются
+данными, их spelling и значения сохраняются.
 
 Обе JSON-формы settings поддерживаются одновременно:
 
@@ -109,8 +113,10 @@ updater, а не общий updater либо boot recovery.
    python3 scripts/routerkit.py subscription enable --yes
    ```
 
-   Enrollment сравнивает полный поддерживаемый JSON, нормализуя vnext/flat, UUID/DNS case и TCP/raw aliases
-   только для сравнения и сохраняя прежнее ограниченное исключение server-port drift.
+   Enrollment сравнивает полный поддерживаемый JSON, нормализуя vnext/flat,
+   UUID/DNS case, TCP/raw и Reality publicKey/password aliases только для сравнения,
+   сохраняя прежнее ограниченное исключение server-port drift. Сравнение Reality
+   aliases применяется и к поддерживаемым XHTTP download streams.
    Другие намеренные изменения требуют явного защищённого generated selection.
    Refresh использует сохранённые точные identity, никогда порядок или fuzzy
    names. Missing/duplicate identity дают отказ до apply. Статический JSON export

@@ -117,13 +117,30 @@ STREAM_KEYS = {"network", "security", "tcpSettings", "rawSettings", "xhttpSettin
 DEPENDENCIES = {"dialerProxy", "proxySettings", "reverse", "detour", "interface",
                 "mark", "tproxy", "certificateFile", "keyFile", "keyLog",
                 "masterKeyLog", "echConfigListFile", "echServerKeysFile"}
+_DEPENDENCY_FOLDS = {key.casefold() for key in DEPENDENCIES}
+# Xray's JSON decoder matches structural fields without regard to case. Fields
+# interpreted by this importer must retain their canonical spelling so another
+# spelling cannot bypass dispatch/validation or override a checked credential.
+_IMPORT_FIELD_SPELLINGS = {key.casefold(): key for key in USER_KEYS | STREAM_KEYS | {
+    "tag", "protocol", "settings", "mux", "vnext", "address", "port", "users",
+    "extra", "downloadSettings", "headers", "publicKey", "password", "shortId", "serverName",
+}}
 
 
 def _dependencies(value):
     if isinstance(value, dict):
-        if DEPENDENCIES.intersection(value):
-            raise NodeValidationError("Outbound has an unsupported proxy, routing or file dependency.")
+        seen = set()
         for key, item in value.items():
+            if not isinstance(key, str):
+                raise NodeValidationError("Structural JSON keys must be strings.")
+            folded = key.casefold()
+            if folded in seen:
+                raise NodeValidationError("Case-equivalent structural JSON keys are ambiguous.")
+            seen.add(folded)
+            if folded in _DEPENDENCY_FOLDS:
+                raise NodeValidationError("Outbound has an unsupported proxy, routing or file dependency.")
+            if key != _IMPORT_FIELD_SPELLINGS.get(folded, key):
+                raise NodeValidationError("Noncanonical structural JSON keys are not supported.")
             if key == "headers":
                 if not isinstance(item, dict) or any(not isinstance(k, str) or not isinstance(v, str)
                                                      for k, v in item.items()):
@@ -144,6 +161,17 @@ def flat_settings(outbound):
     return settings
 
 
+def _comparison_reality_aliases(stream):
+    """Normalize Reality credentials on the comparison copy, never headers."""
+    reality = stream.get("realitySettings", {})
+    if "password" in reality:
+        reality["publicKey"] = reality.pop("password")
+    xhttp = stream.get("xhttpSettings", {})
+    for layer in (xhttp, xhttp.get("extra", {})):
+        if "downloadSettings" in layer:
+            _comparison_reality_aliases(layer["downloadSettings"])
+
+
 def _comparison_value(outbound, *, ignore_port=False):
     result = copy.deepcopy(outbound)
     result.pop("tag", None)
@@ -158,6 +186,7 @@ def _comparison_value(outbound, *, ignore_port=False):
         stream["network"] = "tcp"
     if "rawSettings" in stream:
         stream["tcpSettings"] = stream.pop("rawSettings")
+    _comparison_reality_aliases(stream)
     return result
 
 

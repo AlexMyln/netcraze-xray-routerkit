@@ -18,6 +18,10 @@ supply `remarks` as its stable identity; otherwise the exact outbound tag is the
 identity. Identities and semantic duplicate nodes must be unique throughout the
 source. Duplicate JSON keys, missing identities, unsupported entries and
 ambiguous identities reject the entire source; entries are never filtered out.
+Structural keys read by the importer require their canonical spelling. Known
+dependencies are rejected regardless of key case, and case-equivalent keys in
+structural objects are ambiguous in either order. HTTP header names remain
+opaque data; their spelling and values are preserved.
 
 Both JSON settings forms are accepted simultaneously:
 
@@ -112,8 +116,10 @@ primitive for a future updater, not a whole-system updater or boot recovery.
    python3 scripts/routerkit.py subscription enable --yes
    ```
 
-   Enrollment compares complete supported JSON (normalizing vnext/flat, UUID/DNS case and TCP/raw aliases only for
-   comparison, with the existing bounded server-port-drift allowance). An
+   Enrollment compares complete supported JSON (normalizing vnext/flat, UUID/DNS
+   case, TCP/raw and Reality publicKey/password aliases only for comparison,
+   with the existing bounded server-port-drift allowance). Reality alias
+   comparison also applies to supported XHTTP download streams. An
    explicitly protected generated selection is required for other intentional
    changes. Refresh uses retained exact identities, never order or fuzzy names.
    Missing/duplicate identities fail before apply. A static exported JSON file
