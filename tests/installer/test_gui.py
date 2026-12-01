@@ -39,7 +39,7 @@ class GuiTests(unittest.TestCase):
         self.window = Wizard(store=Store(Path(self.tmp.name) / "desktop"),
             transport_factory=lambda *a, **kw: Transport(self.server, *a, **kw), opener=self.opened.append)
         self.window.show()
-        self.addCleanup(self.window.close)
+        self.addCleanup(self.close_window)
         QTest.qWait(50)
 
     def wait(self, condition, timeout=15):
@@ -48,8 +48,21 @@ class GuiTests(unittest.TestCase):
             self.app.processEvents()
             if condition():
                 return
-            QTest.qWait(10)
+            # app.exec() releases the GIL while idle. Let the local Python
+            # server/worker progress here too, including on Windows runners.
+            time.sleep(.005)
         self.fail("GUI expected state timed out: " + self.window.error.text())
+
+    def close_window(self):
+        if self.window.engine:
+            self.window.engine.cancel.set()
+        end = time.monotonic() + 15
+        while self.window.task and self.window.task.isRunning() and time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(.005)
+        self.app.processEvents()
+        self.window.close()
+        self.app.processEvents()
 
     def idle(self):
         self.wait(lambda: self.window.task is None or not self.window.task.isRunning())
