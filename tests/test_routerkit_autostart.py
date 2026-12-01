@@ -60,6 +60,12 @@ def build_synthetic_runtime(root, *, exposed_port=None, wrong_owner_port=None):
 
     init_dir.mkdir(parents=True)
     conf_dir.mkdir(parents=True)
+    inbound_file = conf_dir / "03_inbounds.json"
+    inbound_file.write_text(json.dumps({"inbounds": [
+        {"tag": "socks-profile%d" % index, "port": port, "protocol": "socks", "listen": "127.0.0.1"}
+        for index, port in enumerate(autostart.EXPECTED_PORTS)
+    ]}))
+    inbound_file.chmod(0o600)
     run_dir.mkdir(parents=True)
     xray.parent.mkdir(parents=True)
     xray.write_text("#!/bin/sh\n", encoding="utf-8")
@@ -171,6 +177,45 @@ class AutostartCliValidationTests(unittest.TestCase):
 
 
 class AutostartRuntimeTests(unittest.TestCase):
+    def test_single_profile_autostart_uses_configured_set_without_cli_shim(self):
+        with tempfile.TemporaryDirectory() as directory:
+            opt, proc = build_synthetic_runtime(Path(directory))
+            paths = autostart.AutostartPaths(opt)
+            config = paths.conf_dir / "03_inbounds.json"
+            value = json.loads(config.read_text())
+            value["inbounds"] = value["inbounds"][:1]
+            config.write_text(json.dumps(value))
+            tcp = proc / "net/tcp"
+            tcp.write_text("\n".join(tcp.read_text().splitlines()[:2]) + "\n")
+            paths.s23.chmod(0o755)
+            paths.s24.chmod(0o644)
+            with mock.patch.object(autostart, "DEFAULT_TARGET_ROOT", str(opt)), \
+                    mock.patch.object(autostart.os, "uname", return_value=SimpleNamespace(sysname="Linux")):
+                result = autostart.enable_autostart(paths, proc_root=proc)
+        self.assertTrue(result.noop)
+        self.assertTrue(result.runtime_verified)
+
+    def test_selected_single_profile_requires_only_its_listener(self):
+        with tempfile.TemporaryDirectory() as directory:
+            opt, proc = build_synthetic_runtime(Path(directory))
+            tcp = proc / "net" / "tcp"
+            lines = tcp.read_text().splitlines()
+            tcp.write_text("\n".join(lines[:2]) + "\n")
+            runtime = autostart.verify_runtime(
+                autostart.AutostartPaths(opt), proc_root=proc, expected_ports=[1082]
+            )
+        self.assertTrue(runtime.ok)
+        self.assertEqual(set(runtime.listeners), {1082})
+
+    def test_selected_single_profile_rejects_unexpected_reserved_listener(self):
+        with tempfile.TemporaryDirectory() as directory:
+            opt, proc = build_synthetic_runtime(Path(directory), exposed_port=1083)
+            runtime = autostart.verify_runtime(
+                autostart.AutostartPaths(opt), proc_root=proc, expected_ports=[1082]
+            )
+        self.assertFalse(runtime.ok)
+        self.assertTrue(any("Unexpected listener" in message for message in runtime.messages))
+
     def test_verify_accepts_expected_loopback_listeners_owned_by_pid(self):
         with tempfile.TemporaryDirectory() as directory:
             opt, proc = build_synthetic_runtime(Path(directory))

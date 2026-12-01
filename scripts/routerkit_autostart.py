@@ -29,6 +29,10 @@ from types import FrameType
 from typing import BinaryIO, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 
+from routerkit_autostart_fd import socket_inodes_for_pid as _socket_inodes_for_pid
+from routerkit_runtime_config import RuntimeConfigError, configured_ports
+
+
 EXPECTED_PORTS = (1082, 1083, 1084)
 EXPECTED_HOST = "127.0.0.1"
 DEFAULT_TARGET_ROOT = "/opt"
@@ -500,28 +504,17 @@ def _parse_proc_net(path: Path, *, ipv6: bool) -> Optional[List[Tuple[str, int, 
     return rows
 
 
-def _socket_inodes_for_pid(proc_root: Path, pid: int) -> Optional[Set[str]]:
-    fd_dir = _proc_path(proc_root, pid, "fd")
-    inodes: Set[str] = set()
-    try:
-        scanner = os.scandir(str(fd_dir))
-    except OSError:
-        return None
-    with scanner:
-        for index, entry in enumerate(scanner, start=1):
-            if index > 256:
-                return None
-            try:
-                target = os.readlink(entry.path)
-            except OSError:
-                return None
-            if target.startswith("socket:[") and target.endswith("]"):
-                inodes.add(target[len("socket:[") : -1])
-    return inodes
 
-
-def verify_runtime(paths: AutostartPaths, *, proc_root: Path = Path("/proc")) -> RuntimeVerification:
+def verify_runtime(
+    paths: AutostartPaths, *, proc_root: Path = Path("/proc"),
+    expected_ports: Optional[Sequence[int]] = None,
+) -> RuntimeVerification:
     messages: List[str] = []
+    if expected_ports is None:
+        try:
+            expected_ports = configured_ports(paths.conf_dir)
+        except RuntimeConfigError as exc:
+            return RuntimeVerification(False, messages=[str(exc)])
     try:
         pid = _read_pid(paths)
     except (AutostartError, OSError, UnicodeError) as exc:
@@ -544,8 +537,11 @@ def verify_runtime(paths: AutostartPaths, *, proc_root: Path = Path("/proc")) ->
         rows: List[Tuple[str, int, str, str]] = []
     else:
         rows = rows4 + rows6
+    for port in set(EXPECTED_PORTS) - set(expected_ports):
+        if any(row[1] == port for row in rows):
+            messages.append(f"Unexpected listener on reserved RouterKit port {port}.")
     listeners: Dict[int, str] = {}
-    for port in EXPECTED_PORTS:
+    for port in expected_ports:
         port_rows = [row for row in rows if row[1] == port]
         if not port_rows:
             messages.append(f"Missing listener on {EXPECTED_HOST}:{port}.")

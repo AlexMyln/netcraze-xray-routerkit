@@ -833,7 +833,9 @@ class FailureAndCompatibilityTests(unittest.TestCase):
     def test_persistent_local_routing_state_is_preserved_by_existing_installer(self):
         script = (ROOT / "scripts" / "install-xray-direct.sh").read_text(encoding="utf-8")
         self.assertIn("routing-overrides.json", script)
-        self.assertIn('python3 "$ROUTING_HELPER" reconcile --yes', script)
+        self.assertIn("routerkit_install.py", script)
+        helper = (ROOT / "scripts/routerkit_install.py").read_text()
+        self.assertIn("reconcile_candidate_state(repo_root, root, candidate)", helper)
         command = live_install._source_setup_command(args(), ROOT)
         self.assertNotIn("--add-service", command)
 

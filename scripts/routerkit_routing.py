@@ -9,9 +9,9 @@ traffic.
 The persistent desired state lives at
 ``/opt/etc/routerkit/routing-overrides.json``.  ``apply`` updates the active
 Xray routing fragment transactionally and restarts only Xray.  ``reconcile``
-is the non-restarting install hook used after a normal RouterKit config copy so
-future setup/regeneration does not discard previously selected local routing
-overrides.
+is a non-restarting hook. Installation applies the same persisted-state
+semantics in its unpublished candidate so setup/regeneration preserves local
+routing overrides before validation and publication.
 """
 
 from __future__ import annotations
@@ -784,23 +784,36 @@ def apply_plan(
         raise
 
 
-def reconcile_persisted_state(repo_root: Path, target_root: Path) -> bool:
+def _persisted_routing_bytes(repo_root: Path, target_root: Path, directory: Path) -> Optional[bytes]:
     persisted = load_overrides(state_path(target_root), missing_ok=True)
     if persisted is None:
-        return False
-    inbounds, outbounds, routing = load_active_documents(target_root)
+        return None
+    inbounds, outbounds, routing = (
+        _read_json_private(directory / name, description="Xray configuration")
+        for name in ("03_inbounds.json", "04_outbounds.json", "05_routing.json")
+    )
     inbound_tags = extract_routerkit_inbounds(inbounds)
     validate_direct_outbound(outbounds)
-    desired_domains = expand_direct_domains(repo_root, persisted)
     updated, changed = reconcile_routing_document(
-        routing,
-        inbound_tags,
-        current_domains=(),
-        desired_domains=desired_domains,
+        routing, inbound_tags, current_domains=(),
+        desired_domains=expand_direct_domains(repo_root, persisted),
     )
-    if not changed:
+    return _json_bytes(updated) if changed else None
+
+
+def reconcile_candidate_state(repo_root: Path, target_root: Path, candidate: Path) -> bool:
+    """Apply persisted overrides only inside an unpublished candidate directory."""
+    desired_bytes = _persisted_routing_bytes(repo_root, target_root, candidate)
+    if desired_bytes is None:
         return False
-    desired_bytes = _json_bytes(updated)
+    _safe_atomic_replace(candidate / "05_routing.json", desired_bytes)
+    return True
+
+
+def reconcile_persisted_state(repo_root: Path, target_root: Path) -> bool:
+    desired_bytes = _persisted_routing_bytes(repo_root, target_root, config_dir(target_root))
+    if desired_bytes is None:
+        return False
     _stage_and_test(target_root, desired_bytes)
     _safe_atomic_replace(config_dir(target_root) / "05_routing.json", desired_bytes)
     _xray_test(target_root, config_dir(target_root))

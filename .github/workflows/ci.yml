@@ -41,6 +41,9 @@ jobs:
         run: |
           python3 -m py_compile scripts/check_public_data.py
           python3 -m py_compile scripts/routerkit_private_io.py
+          python3 -m py_compile scripts/routerkit_xray.py
+          python3 -m py_compile scripts/routerkit_subscription.py
+          python3 -m py_compile scripts/routerkit-subscription.py
           python3 -m py_compile scripts/routerkit_profile_network.py
           python3 -m py_compile scripts/routerkit_profile_source.py
           python3 -m py_compile scripts/routerkit-profile-source.py
@@ -53,6 +56,10 @@ jobs:
           python3 -m py_compile scripts/routerkit.py
           python3 -m py_compile scripts/routerkit-autostart.py
           python3 -m py_compile scripts/routerkit_autostart.py
+          python3 -m py_compile scripts/routerkit_autostart_fd.py
+          python3 -m py_compile scripts/routerkit_runtime_config.py
+          python3 -m py_compile scripts/routerkit_healthcheck.py
+          python3 -m py_compile scripts/routerkit_install.py
           python3 -m py_compile scripts/routerkit_devices.py
           python3 -m py_compile scripts/routerkit-devices.py
           python3 -m py_compile scripts/routerkit_netcraze_plan.py
@@ -90,6 +97,10 @@ jobs:
           python3 -m unittest tests.test_routerkit_netcraze_live_compat -v
           python3 -m unittest tests.test_routerkit_netcraze_live_entrypoint -v
           python3 -m unittest tests.test_routerkit_netcraze_external -v
+
+      - name: Focused installation and healthcheck tests
+        run: |
+          python3 -m unittest tests.test_routerkit_install tests.test_routerkit_healthcheck tests.test_routerkit_autostart_fd -v
 
       - name: Focused autostart tests
         run: |
@@ -176,7 +187,8 @@ jobs:
 
   address-policy:
     name: Address policy (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    # setup-python publishes Python 3.8 builds for 24.04, not 26.04.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:

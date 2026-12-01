@@ -95,7 +95,7 @@ python3 scripts/routerkit-routing.py apply --add-domain example.ru --yes
 
 Файл owner-only и не содержит VPN-ключей или subscription secrets.
 
-Обычный `install-xray-direct.sh` сначала устанавливает свежие сгенерированные Xray fragments, а затем, если persistent routing state существует, выполняет внутренний `reconcile`. Поэтому последующий setup/regenerate не должен молча уничтожать выбранные direct-исключения.
+Обычный `install-xray-direct.sh` применяет сохранённые overrides в неопубликованном candidate, содержащем новые fragments и дополнительные существующие JSON. Полный candidate проходит проверку Xray до публикации: отклонённый конфиг не меняет активный routing.
 
 ## Безопасность применения
 

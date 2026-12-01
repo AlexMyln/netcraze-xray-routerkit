@@ -79,6 +79,11 @@ Bootstrap design: [ADR модели выполнения](docs/architecture/boot
 
 ## Быстрый старт
 
+Автообновление HTTPS-подписки каждые 2 часа на самом роутере:
+[включение, безопасное применение и откат](docs/subscription-refresh.ru.md).
+Для уже установленного RouterKit: `subscription configure --yes`, затем
+`subscription enable --yes`; команды выполняются в Entware shell роутера.
+
 > Это не образ флешки и не автоматический установщик. Entware/OPKG нужно подготовить отдельно; standalone bootstrap apply поддерживает как замену существующего Xray, так и clean install.
 
 Guided setup версии v0.2-alpha теперь объединяет profile-source acquisition, приватную генерацию, strict planning и явно подтверждённые apply stages. Flow описан в [документации guided installer](docs/guided-installer.ru.md).
@@ -261,7 +266,11 @@ python3 scripts/generate-xray-profiles.py \
 python3 scripts/routerkit.py install --generated generated --apply
 ```
 
-7. Запустить Xray напрямую:
+Установка проверяет полный приватный candidate (включая дополнительные JSON fragments и сохранённые direct overrides) до публикации конфигов/init. Затем она запускает или перезапускает Xray через проверенный init-скрипт и проверяет процесс/слушатели перед обязательным healthcheck. Автозапуск включается отдельно только после успешного healthcheck. Ошибки HTTPS direct/профилей или проверки владельца слушателей дают ненулевой код для настроенных 1–3 профилей; `PORTS` не позволяет пропустить профиль.
+
+При перехватываемой ошибке публикации/запуска восстанавливаются конфиги, режимы init и ранее работавший Xray. Код 3 означает, что откат не доказан. Выведенный приватный checkpoint содержит старые конфиги, копии init и исходные режимы в `manifest.json`; сохраните его для ручного восстановления после неперехватываемого прерывания или потери питания. Автоматическое восстановление после потери питания не заявляется.
+
+7. При необходимости повторный ручной start идемпотентен:
 
 ```sh
 sh /opt/etc/init.d/S23xray-direct start
