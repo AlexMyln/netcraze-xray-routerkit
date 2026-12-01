@@ -22,15 +22,18 @@ HTTPS-панель RouterKit с отдельным паролем. Узлы по
 Preview-приложение выполняет ограниченную native login/version диагностику
 одного указанного RFC1918 IPv4-адреса. Default gateway служит подсказкой; сканирования
 подсети/fleet нет. Неизвестная схема ответа не разрешает запись. Успешный вход
-пока заканчивается `NATIVE_WRITE_CONTRACT_REQUIRED`. Synthetic путь проходит
-весь GUI и настоящий общий JSON importer/generator/strict plan/native verifier;
-USB, компоненты, boot, Entware и трафик Xray остаются симуляцией границы ОС.
+без release provisioning заканчивается `NATIVE_WRITE_CONTRACT_REQUIRED`. Source
+GUI теперь связан с native API/seed через `NativeStages`: полный synthetic TLS
+путь проходит те же auth/RCI/upload/seed protocols и настоящий общий JSON
+importer/generator/strict plan/native verifier. USB, компоненты, boot, Entware и
+трафик Xray остаются симуляцией границы ОС.
 
-Точные HTTP schemas media/components/upload/OPKG, authenticated cold-start seed
-handoff и полный закреплённый Entware/Python dependency closure **ещё не доказаны
-и не provisioned**. В публичном приложении нет выдуманного native API для записи.
-Оно не форматирует диски и не запускает `/opt` на ПК. `TargetWorker` — код для
-будущего доверенного seed, а не доступный сегодня native Linux-shell API.
+Typed HTTP schemas, authenticated seed handoff, pinned offline closure и полный
+GUI stage adapter реализованы и проверены по source/fixtures. **Hardware acceptance
+и production provisioning отсутствуют.** Выбор папки комплекта не поставляет ключи
+доверия: требуются app-provisioned authority, подписанный v2 seed, стандартная
+runtime capsule и точное acceptance для модели/сборки/операции. Проверка полного
+комплекта идёт до подтверждения USB. `/opt` на ПК не выполняется.
 Отдельный PR #64 с firmware matrix в эту ветку не включён; последующий adapter
 должен использовать точные комбинации, без вывода поддержки из префиксов версий.
 
@@ -69,7 +72,8 @@ python desktop/packaging/build.py --output app-dist
 
 Пароль/сессия роутера остаются в памяти. Источник вводится скрыто и проверяется
 общим importer; после перезапуска GUI его нужно повторно ввести, если он ещё
-нужен. Python не обещает гарантированного обнуления памяти. Target сохраняет
+нужен. Для уже принятой pending runtime job источник заново не отправляется;
+GUI читает её сохранённый результат. Python не обещает гарантированного обнуления памяти. Target сохраняет
 защищённый источник/exact bindings через существующие subscription owners.
 Пароль администратора роутера не становится паролем панели и не пишется на USB.
 Нет telemetry, cloud relay, command console или raw native passthrough.
@@ -94,11 +98,16 @@ receipts нельзя прикладывать к публичным issues. Pub
 фиксированные stage/result поля.
 
 Cancel останавливает работу между этапами. Обрыв соединения не отменяет target
-job. Resume спрашивает durable outcome и проверяет актуальные target/USB/network;
-отсутствующий, неизвестный или running результат не разрешает replay. Format
+job. Чтение автоматически переподключается и заново доказывает identity; POST
+никогда не повторяется транспортом. Новый процесс требует обычного login. Resume
+спрашивает durable outcome и проверяет актуальные target/USB/network; running
+опрашивается, отсутствующий/неизвестный результат не разрешает replay. Format
 не повторяется вслепую. Смена роутера, USB, mount, firmware или отказ обычной сети
 блокируют дальнейшую запись. Existing RouterKit/Entware/`/opt` переводят в
 read-only update/resume handoff, без форматирующего reset.
+После upload смена IP требует отдельной проверки re-enrollment; автоматической
+перепривязки нет. После завершения native TLS completion receipt позволяет новому
+окну открыть сохранённый handoff без повторного seed enrollment.
 
 Format необратим: saved router config не восстанавливает данные USB. Компоненты,
 format, runtime install, adoption и native transactions имеют отдельные границы
@@ -109,8 +118,10 @@ recovery. Неизвестное завершение требует прове�
 
 `tests/installer` проверяет настоящие Qt controls и sockets, общую source selection,
 отдельный worker process, native plan/readback/save, private receipts, cancel,
-смену target/mount, component no-op и новый процесс после потерянного format
-response. CI отдельно запускает окно упакованного приложения. Существующий suite
+смену target/mount, component no-op и новый процесс после format. Новый native/seed
+TLS lab проверяет восемь потерянных ответов, Qt cancel/restart с pending job и
+handoff к panel assets по проверенному TLS после retirement. CI отдельно запускает
+окно упакованного приложения. Существующий suite
 сохраняет проверки signatures/hash/version/archive, runtime/install/health,
 adopted recovery, native и HTTPS-панели. Точные границы описаны в
 [архитектуре](architecture/desktop-installer.ru.md).

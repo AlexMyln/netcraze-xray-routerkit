@@ -15,6 +15,7 @@ from pathlib import Path
 
 from routerkit_profile_source import parse_compatible_nodes, select_nodes, build_profiles_document
 from routerkit_profile_network import normalize_https_source_value, resolve_https_source
+from routerkit_first_install_protocol import request_digest as job_digest
 
 
 def module(name):
@@ -86,7 +87,7 @@ class TargetWorker:
         import routerkit_control as c
         from routerkit_update import Runtime
         if (not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{32}", identifier)
-                or action not in ("runtime", "native", "panel") or not isinstance(params, dict)):
+                or action not in ("runtime", "native", "panel", "verify") or not isinstance(params, dict)):
             raise c.ControlError("FIRST_INSTALL_REQUEST_REJECTED", 1)
         Runtime().guard(self.root, storage)
         with c.mutation(self.root):
@@ -105,7 +106,7 @@ class TargetWorker:
                     raise c.ControlError("ACTIVE_GENERATION_REQUIRED", 1)
             c.mkdir(self.root, self.root / "var/lib/routerkit/first-install")
             path = self.root / ("var/lib/routerkit/first-install/" + identifier + ".json")
-            request_digest = c.digest(c.encode({"action": action, "params": params, "storage": storage}))
+            request_digest = job_digest(action, params, storage)
             old = c.optional(path)
             if old:
                 receipt = c.decode(old[0])
@@ -134,6 +135,11 @@ class TargetWorker:
                     result = self.runtime(params, storage=storage, repo=repo)
             elif action == "native":
                 result = self.native(params)
+            elif action == "verify":
+                if params:
+                    raise c.ControlError("FIRST_INSTALL_REQUEST_REJECTED", 1)
+                Runtime().verify(self.root, repo)
+                result = self.proof()
             else:
                 from routerkit_panel import setup
                 if set(params) != {"bind", "password"}:
@@ -143,6 +149,36 @@ class TargetWorker:
             Runtime().guard(self.root, storage)
             receipt.update(state="done", result=result)
             c.publish(self.root, path, c.encode(receipt))
+            return result
+
+    def proof(self):
+        """Fresh accepted-generation read; traffic verification is a detached job."""
+        import routerkit_control as c
+        from routerkit_update import Runtime
+        from routerkit_home import Home
+        from routerkit_autostart import AutostartPaths, verify_runtime
+        storage = Runtime().guard(self.root)
+        home = Home(self.root)
+        home.gate()
+        state = verify_runtime(AutostartPaths(self.root))
+        autostart = bool((self.root / 'etc/init.d/S23xray-direct').stat().st_mode & 0o111)
+        if not state.ok or not autostart:
+            raise c.ControlError("FIRST_INSTALL_RUNTIME_RECOVERY_REQUIRED", 1)
+        return {"schema": 1, "runtime": "routerkit", "running": True, "autostart": True,
+                "storage": storage, "boot": c.boot_identity()}
+
+    def retire(self, identifier):
+        import routerkit_control as c
+        self.proof()
+        with c.mutation(self.root):
+            receipt = c.decode(c.read(self.root / ('var/lib/routerkit/first-install/' + identifier + '.json'))[0])
+            if receipt.get('action') != 'panel' or receipt.get('state') != 'done':
+                raise c.ControlError('SEED_PANEL_HANDOFF_REQUIRED', 1)
+            init = self.root / 'etc/init.d/S21routerkit-seed'
+            if init.exists():
+                c.publish(self.root, init, c.read(init)[0], 0o600)
+            result = {"schema": 1, "panel_job": identifier, "handoff": receipt['result']}
+            c.publish(self.root, self.root / 'etc/routerkit-seed/service/complete.json', c.encode(result))
             return result
 
     def runtime(self, params, *, storage, repo):
@@ -224,14 +260,20 @@ def main(argv=None):
     import routerkit_control as c
     from routerkit_update import Runtime
     parser = argparse.ArgumentParser(description="Provisioned target first-install jobs; no cold-start transport is implied")
-    parser.add_argument("mode", choices=("run", "status"))
-    parser.add_argument("--id", required=True, help="Opaque job id; input remains in the private target spool")
+    parser.add_argument("mode", choices=("run", "status", "proof", "retire"))
+    parser.add_argument("--id", help="Opaque job id; input remains in the private target spool")
     args = parser.parse_args(argv)
     try:
-        if not re.fullmatch(r"[0-9a-f]{32}", args.id):
+        if args.mode != 'proof' and (not isinstance(args.id, str) or not re.fullmatch(r"[0-9a-f]{32}", args.id)):
             raise c.ControlError("FIRST_INSTALL_REQUEST_REJECTED", 1)
         worker = TargetWorker()
         Runtime().guard(worker.root)
+        if args.mode == 'proof':
+            print(json.dumps(worker.proof()))
+            return 0
+        if args.mode == 'retire':
+            print(json.dumps(worker.retire(args.id)))
+            return 0
         if args.mode == "status":
             from routerkit_seed_service import SeedJobs
             storage = Runtime().guard(worker.root)

@@ -5,8 +5,9 @@
 Продолжение 6.1 добавляет typed native operations, сборщик offline seed,
 Ed25519-проверку с отдельным назначением подписи и узкий target first-run сервис.
 Публичный GUI по-прежнему выполняет на настоящем роутере **только диагностику**.
-Production authority, runtime capsule, точная аппаратная приёмка и полный native
-stage adapter не provisioned. Это ещё не готовый production installer.
+`NativeStages` связывает эти owners с Qt GUI, включая read-only reconnect и
+durable substep resume. Production authority, runtime capsule и точная аппаратная
+приёмка не provisioned. Это ещё не готовый production installer.
 
 ## Первичные доказательства на 2026-12-01
 
@@ -15,7 +16,12 @@ stage adapter не provisioned. Это ещё не готовый production ins
 `5.01.C.9.0-3` и её web client как данные, документация OPKG и официальный
 Entware ARM64 installer. Код прошивки на Mac не выполнялся. Наблюдение схемы
 не является проверкой поведения на железе; unreviewed patch матрицы не импортирован.
-Serial/ISA normalization и полный network/boot snapshot ещё требуют доказательства.
+Identity/network schemas дополнительно представлены в [исходниках клиента Rust
+0.1.1](https://docs.rs/crate/keenetic-rci/0.1.1/source/src/model/identification.rs): version,
+identification, system mode, internet status и interface summary. Это доказательство
+реализации клиента, не vendor certification. Binding использует пять полей
+identification, совпадение `hwid == hw_id`, раздельные display release/exact NDM
+build. Полный network/boot snapshot ещё требует аппаратного доказательства.
 
 В CLI подтверждены media identity/partitions, EXT4 initialize, OPKG disk/initrc и
 components list/install/commit. Для USB preset по умолчанию — NTFS: код всегда
@@ -38,6 +44,25 @@ existing OPKG storage запрещены. После format нужны новы�
 OPKG save следует только после точного running readback, затем проверяется saved
 state. Неизвестная activation разрешается только совпадением обоих состояний.
 Настроенный OPKG ещё не означает исправную установку Entware/RouterKit.
+Оба загруженных архива повторно читаются непосредственно перед OPKG activation;
+старый upload receipt не разрешает исполнить заменённые байты.
+
+V2 envelope связывает точный firmware tuple и явные WAN/LAN/Wi-Fi interface ids/
+types; первый попавшийся interface не выбирается. До подтверждения USB GUI
+проверяет подпись seed, source/lock, каждый IPK, стандартную signed runtime capsule
+и её authority fingerprint, Xray pin, frozen control, metadata и полное совпадение
+bootstrap/runtime file tree. Ключи берутся только из release root приложения;
+выбранная папка комплекта не поставляет доверие. Source/CI не provision-ит эти
+production authorities. Публичный verifier отклоняет synthetic acceptance.
+
+`Session` повторяет только чтение, с bounded reconnect и проверкой identity после
+нового входа. Пароль остаётся в памяти; новый процесс GUI требует обычного login.
+Native writes имеют durable intent и точный readback query; seed jobs дополнительно
+связаны action/request digest. Running jobs опрашиваются, unknown/dead останавливают
+продолжение. После upload смена IP требует проверки re-enrollment; автоматической
+перепривязки адреса нет. До seed component reboot доказывается identity, снижением
+uptime, catalog и полными network reads; после seed — boot id, USB device/UUID и
+свежим runtime proof.
 
 ## Seed и доверие
 
@@ -76,21 +101,28 @@ native/panel jobs — свежий frozen dispatch после adoption. PID epoc
 
 Resume hook включается только после healthy adoption. Перед финальным reboot
 контроллер должен точно перевести OPKG на обычный `/opt/etc/initrc` и проверить
-save; полная интеграция native/network стадий пока gated. Завершение панели
+save; эту последовательность и reconnect реализует `NativeStages`. Завершение панели
 подтверждается completed job и обычным Home gate; наличие config файла не
 отключает first-run канал. После явного handoff capability и boot hook выключаются.
+Target completion receipt сохраняется до retirement listener, desktop — до него
+сохраняет проверенный panel handoff. Новый процесс завершает проверку через native
+TLS receipt без повторного открытия enrollment.
 
 ## Границы проверки
 
 Windows/Linux tests проверяют native TLS wire, подписи/pins/closure/archives,
 selected USB, component/noop/catalog guards, повреждение upload, fresh-process
-resume и private detached jobs. Qt сохраняет полный synthetic wizard path.
+resume и private detached jobs. Новый TLS lab проходит native/seed wire и v2
+signature/closure/package validators через настоящий Qt GUI: восемь потерянных
+ответов, cancel, новый процесс после format, новое окно во время принятой runtime
+job и финальные настоящие panel assets по проверенному TLS после retirement.
+Kernel/NDM/USB/Xray effects и hardware eligibility остаются synthetic; временная
+test authority не проходит production acceptance. Старые tests сохранены отдельно.
 Linux CI дополнительно собирает реальную pinned closure и запускает ARM64
 Python/SSL, OpenSSL, curl, opkg и detach primitive через QEMU userspace.
 Это не запуск install hook, не проверка package postinst, USB/mount/NDM/reboot и
 не аппаратная приёмка. Unsigned Entware seed binary не публикуется в artifacts.
 
-Открыты exact native identity/network/boot/media acceptance, автоматический
-reconnect и полный GUI stage adapter, отдельная provisioning цепочка доверия
+Открыты exact native identity/network/boot/media acceptance, отдельная provisioning цепочка доверия
 seed/runtime и canary на оборудовании. Исходники/fixtures пригодны для ревью,
 но публичный app сохраняет gates. Merge, production release и пункт 7 не запускались.

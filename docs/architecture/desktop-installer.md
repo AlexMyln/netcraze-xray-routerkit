@@ -7,8 +7,8 @@
 ```text
 Windows/Linux Qt widgets (no HTML/webview runtime)
   -> desktop Installer stage machine + private receipt
-  -> typed native transport (public preview: auth/version diagnostics only)
-  -> future authenticated native USB/OPKG seed handoff [GATED]
+  -> NativeStages: typed native API + read-only Session reconnect
+  -> authenticated native USB/OPKG seed handoff (source; release/hardware GATED)
   -> detached target process, not an NDM hook queue or a desktop /opt
   -> TargetWorker: accepted USB/root/arm64 + trusted prerequisites
   -> signed package owner + exact source pin + verified file tree
@@ -24,7 +24,7 @@ the payload and explicit node selection, and rejects a changed HTTPS response.
 `compile_selection` calls the existing generator functions; native transactions
 call existing Home actions. No GUI-specific Xray/import/routing dialect exists.
 Desktop code does not import frozen control-v1 or execute target scripts.
-`first-install run|status --id <opaque id>` is a fixed protected target spool,
+`first-install run|status|proof|retire` uses a fixed protected target spool,
 not an arbitrary request-file, CLI, shell, RCI or filesystem passthrough.
 
 The target worker verifies the standard signed package envelope, exact commit,
@@ -35,11 +35,13 @@ After adoption, native/panel operations require a **fresh process from the activ
 verified generation**; the former seed process cannot impersonate Home.gate.
 The frozen control-v1 bytes and panel setup/adoption guards are unchanged.
 
-The seed's own authenticated delivery, Entware activation and dependency closure
-are not solved by adding this Python worker: Python/OpenSSL must already exist
-to enter it. The preview bundle manifest marks these dependencies unprovisioned.
+The signed offline seed supplies the pinned Entware/Python/OpenSSL dependency
+closure before entering this Python worker. GUI verifies the complete capsule
+before destructive confirmation; native OPKG activation and seed proof bridge
+the cold start without opening the ordinary unadopted panel. The preview bundle
+manifest still marks release provisioning unavailable.
 There is no `curl|sh`, unsigned moving installer, trust-on-first-use, fake runtime
-or `/a` Linux-shell assumption. No real native transport can call submit/format.
+or `/a` Linux-shell assumption. Public builds have no write acceptance or authority.
 
 ## Native evidence and capability gates
 
@@ -96,12 +98,12 @@ safe boundaries; in-flight target work is independent of a network connection.
 Only verified stages advance. The target worker similarly claims once under the
 existing shared lock and keeps a running receipt after unknown completion.
 
-The core requires a transport with durable idempotency/status plus exact
-stage-specific verification; real native adapter lacks these capabilities and
-therefore cannot enter this flow. A future implementation must provide read
-before write, bounded status/reconnect, readback, verified save and saved-state
-verification. Component labels in synthetic tests are logical prerequisites,
-not claimed firmware-native component names.
+`NativeStages` implements operation-specific no-replay status, fresh exact
+identity/storage/network reads, verified save, component reboot and final boot
+recovery. Native `Session` reconnects reads only; it never replays a POST. The
+native SDK and stage journals use separate private locks under the core writer
+lock, avoiding recursive lock acquisition. Missing native receipts stop writes.
+See the [native contract](native-seed.md) for exact schemas and remaining gates.
 
 Target jobs do not hold the common lock while starting a panel supervisor.
 Runtime/native writers retain their existing lock/recovery owners. The worker
@@ -142,7 +144,9 @@ with their documented OS fixtures. Packaged smoke opens/closes the real OS windo
 
 See the [native API/offline seed contract](native-seed.md) for the implemented
 typed primitives, signed seed verification, offline closure builder and target
-TLS job service. The public GUI remains diagnostic-only: exact native
-identity/network/reconnect integration, provisioning and hardware acceptance
-remain gated. The earlier missing-seed description above refers to the original
-preview; this continuation supplies source modules, not production provisioning.
+TLS job service. The public GUI remains diagnostic-only because provisioning and
+hardware acceptance remain absent. The source GUI now uses the complete native
+stage adapter when an independently provisioned v2 bundle passes all gates.
+Synthetic Qt/TLS tests exercise that same adapter, including fresh-window/job
+continuation and completion after seed retirement; no public test-mode selector
+is shipped.

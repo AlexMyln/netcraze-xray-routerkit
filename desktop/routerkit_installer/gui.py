@@ -15,6 +15,8 @@ from .gateway import default_gateway
 from .native import Native
 from .native_install import NativeInstall  # Bundle the typed source adapter; eligibility still fails closed.
 from .seed_channel import SeedChannel
+from .native_stages import NativeStages
+from .provisioning import load_bundle
 from .private import Store
 from .source import Source
 
@@ -39,6 +41,13 @@ ERRORS = {
     "OPERATION_STILL_RUNNING": "Операция продолжает работать на роутере. Нажмите «Продолжить» для проверки результата.",
     "CANCELLED_AT_SAFE_BOUNDARY": "Остановлено после завершения текущей операции. Можно безопасно продолжить.",
     "SESSION_EXPIRED": "Сессия роутера истекла. Войдите снова, затем продолжите проверку состояния.",
+    "NATIVE_UNAVAILABLE": "Роутер ещё возвращается в сеть. Состояние сохранено; продолжите проверку после восстановления связи.",
+    "NATIVE_REAUTHENTICATION_REQUIRED": "Войдите в роутер повторно. Пароль предыдущего сеанса не сохранялся.",
+    "ORDINARY_NETWORK_UNHEALTHY": "Обычная сеть ещё не восстановлена. Дальнейшие записи остановлены; сохранённое состояние можно проверить повторно.",
+    "EXACT_FIRMWARE_ACCEPTANCE_REQUIRED": "Для этой точной модели и сборки нет принятого native-контракта. Изменения не разрешены.",
+    "SEED_ADDRESS_REENROLLMENT_REQUIRED": "После передачи комплекта изменился адрес роутера. Нужно проверить привязку seed; автоматическая повторная установка запрещена.",
+    "SEED_HANDOFF_REVIEW_REQUIRED": "Панель подготовлена, но завершение временного установщика ещё не подтверждено. Состояние сохранено для повторной проверки.",
+    "CONFIRMED_INSTALL_BUNDLE_CHANGED": "Комплект отличается от подтверждённого сеанса. Выберите исходный проверенный комплект для продолжения.",
     "PANEL_PASSWORD_REQUIRED": "Задайте отдельный пароль панели: от 12 до 256 символов.",
 }
 
@@ -65,12 +74,15 @@ class Task(QThread):
 
 
 class Wizard(QMainWindow):
-    def __init__(self, *, store=None, transport_factory=Native, opener=QDesktopServices.openUrl):
+    def __init__(self, *, store=None, transport_factory=Native, opener=QDesktopServices.openUrl,
+                 provisioning_loader=load_bundle, stage_factory=NativeStages):
         super().__init__()
         self.setWindowTitle("RouterKit Installer")
         self.setMinimumSize(760, 620)
         self.resize(940, 740)
         self.factory, self.opener = transport_factory, opener
+        self.provisioning_loader, self.stage_factory = provisioning_loader, stage_factory
+        self.bundle_directory = None
         if store is None:
             base = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
             store = Store(base / "first-install")
@@ -165,6 +177,7 @@ class Wizard(QMainWindow):
         layout.addWidget(self.http)
         self.certificate = None
         self.button("Выбрать доверенный сертификат роутера…", "certificate", self.choose_certificate, layout)
+        self.button("Выбрать установочный комплект…", "install-bundle", self.choose_bundle, layout)
         layout.addStretch()
         self.connect_button = self.button("Подключиться", "connect", self.connect_router, layout)
 
@@ -173,6 +186,12 @@ class Wizard(QMainWindow):
         if path:
             self.certificate = Path(path)
             self.error.setText("Сертификат выбран только для этого подключения. Системное доверие не изменяется.")
+
+    def choose_bundle(self):
+        directory = QFileDialog.getExistingDirectory(self, "Проверенный установочный комплект RouterKit")
+        if directory:
+            self.bundle_directory = Path(directory)
+            self.error.setText("Комплект выбран. Подпись, версии, полный состав и доверие приложения будут проверены до подтверждения USB. Ключи из выбранной папки не принимаются.")
 
     def storage_page(self):
         layout = self.page("Выберите флешку для RouterKit", "Будут удалены все данные только на выбранном внешнем USB. Форматирование необратимо.")
@@ -293,26 +312,46 @@ class Wizard(QMainWindow):
         self.password.clear()
         allow_http, certificate = self.http.isChecked(), self.certificate
         def work(progress):
+            if self.transport:
+                self.transport.close()
+            self.engine = None
             self.transport = self.factory(origin, allow_local_http=allow_http, certificate=certificate)
             self.transport.login(login, password)
             if isinstance(self.transport, Native):
-                return self.transport.discover()
+                try:
+                    seed = self.provisioning_loader(self.bundle_directory)
+                except InstallError as error:
+                    if error.code != 'RELEASE_PROVISIONING_REQUIRED':
+                        raise
+                    result = self.transport.discover()
+                    result['provisioning'] = error.code
+                    return result
+                self.transport = self.stage_factory(self.transport, self.store, seed, login, password)
             # Constructor injection is used by source tests, never selected by
             # argv/environment/remote capability data in the public executable.
             self.engine = Installer(self.transport, self.store)
+            if hasattr(self.transport, 'configure_wait'):
+                self.transport.configure_wait(self.engine.cancel, progress)
             if self.store.read():
                 receipt = self.engine.receipt()
+                if len(receipt['completed']) == len(STAGES):
+                    return {'complete': self.engine.finalize(receipt)}
                 self.engine.guard(receipt)
                 return {"resume": receipt}
             return {"discovered": self.engine.discover()}
         self.run_task(work, self.connected)
 
     def connected(self, result):
+        if 'complete' in result:
+            return self.finished(result['complete'])
         if result.get("result") == "NATIVE_WRITE_CONTRACT_REQUIRED":
             version = " · ".join(result["version"].values())
-            self.error.setText("Вход выполнен. " + version + "\nАвтоматическая установка для этой сборки ещё не подтверждена. Запись на роутер закрыта. Нужны native USB/component/upload/OPKG контракт и проверенный комплект выпуска.")
+            self.error.setText("Вход выполнен. " + version + "\nЗапись закрыта: приложению нужен provisioned trust, подписанный seed/runtime комплект и точный принятый native-контракт. Источник ключей из выбранной папки не используется.")
             return
-        self.notice.setText("Синтетический стенд · оборудование не подключено\nПроверяется работа мастера и общих owners; аппаратная приёмка отсутствует.")
+        if self.transport.evidence == 'synthetic':
+            self.notice.setText("Синтетический стенд · оборудование не подключено\nПроверяется работа мастера, native/seed и общих owners; аппаратная приёмка отсутствует.")
+        else:
+            self.notice.setText("Подписанный комплект проверен. Каждая запись требует принятого exact native contract и свежего readback.")
         if "resume" in result:
             if len(result["resume"]["completed"]) == len(STAGES):
                 return self.finished(self.engine.safe_report())
@@ -371,7 +410,7 @@ class Wizard(QMainWindow):
         try:
             receipt = self.engine.receipt()
             selection = None
-            if "runtime" not in receipt["completed"] and not (receipt["pending"] and receipt["pending"]["stage"] == "runtime"):
+            if "runtime" not in receipt["completed"] and (self.candidate is not None or not (receipt["pending"] and receipt["pending"]["stage"] == "runtime")):
                 choices = [self.nodes.item(i).data(Qt.UserRole) for i in range(self.nodes.count()) if self.nodes.item(i).checkState() == Qt.Checked]
                 selection = self.source.selected(self.candidate, choices, recurring=self.recurring.isChecked())
             devices = [{"device": self.devices.item(i).data(Qt.UserRole), "slot": 1, "confirm": True, "normal_path": "current"}
@@ -401,7 +440,8 @@ class Wizard(QMainWindow):
         self.source.clear()
         r = self.engine.receipt()
         handoff = r["handoff"] or {}
-        self.final_text.setText("Синтетическая установка завершена. Аппаратная приёмка остаётся открытой.\n\nВыполнено: %d из %d стадий. Default не изменён.\n\nОтпечаток сертификата панели:\n%s" % (len(report["completed"]), len(STAGES), handoff.get("certificate_sha256", "не получен")))
+        title = "Синтетическая установка завершена. Аппаратная приёмка остаётся открытой." if self.transport.evidence == 'synthetic' else "Подтверждённые стадии установки завершены."
+        self.final_text.setText(title + "\n\nВыполнено: %d из %d стадий. Default не изменён.\n\nОтпечаток сертификата панели:\n%s" % (len(report["completed"]), len(STAGES), handoff.get("certificate_sha256", "не получен")))
         self.open_button.setEnabled(bool(handoff.get("origin")))
         self.pages.setCurrentIndex(4)
 

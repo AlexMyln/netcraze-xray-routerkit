@@ -58,7 +58,7 @@ class NativeInstall:
         except SeedError as e:
             raise InstallError(str(e)) from None
         # Exact full version object is bound; build-prefix inference is forbidden.
-        require(self.channel.read("version") == exact, "TARGET_OR_USB_CHANGED")
+        require(self.channel.identity() == exact, "TARGET_OR_USB_CHANGED")
 
     def _claim(self, identifier, operation, args, prestate):
         require(isinstance(identifier, str) and re.fullmatch(r"[0-9a-f]{32}", identifier), "NATIVE_JOB_INVALID")
@@ -144,7 +144,29 @@ class NativeInstall:
         disk = schema.external(self.inventory(), f["args"]["disk"]["id"], owned)
         uuid = schema.initialized(disk, f["prestate"], owned)
         require(uuid == f["result"]["volume"], "OPT_STORAGE_CHANGED")
+        if activated:
+            opkg = self.channel.read('opkg')
+            require(opkg.get('disk') == {'disk': uuid + ':/'}
+                    and opkg.get('initrc', {}).get('path') in ('/opt/etc/routerkit-seed/start', '/opt/etc/initrc'), 'OPT_STORAGE_CHANGED')
         return uuid
+
+    def upload_status(self, identifier):
+        with self.store.locked():
+            journal = self.store.read('native.json')
+            job = journal['jobs'].get(identifier) if journal else None
+            require(job is not None and job['operation'] == 'seed-upload', 'OPERATION_OUTCOME_UNKNOWN')
+            uuid = self._volume(job['args']['format_id'], job['args']['target'], 'seed-upload')
+            self._verify_upload_files(uuid)
+            return self._done(journal, identifier, {'sha256': hashlib.sha256(self.seed.data).hexdigest(), 'volume': uuid})
+
+    def _verify_upload_files(self, uuid):
+        binding = archive({'etc/routerkit-seed/volume': ('file', uuid.encode() + b'\n', None, 0o600),
+                           'etc/routerkit-seed/bind': ('file', self.channel.host.encode() + b'\n', None, 0o600)})
+        for name, expected in (('routerkit-seed.tar.gz', self.seed.data), ('routerkit-binding.tar.gz', binding)):
+            status, _, data = self.channel._exchange('GET', '/ci/' + uuid + ':/install/' + name, None, 'application/octet-stream', 64 * 1024 * 1024)
+            require(status != 404, 'OPERATION_OUTCOME_UNKNOWN')
+            self._status(status)
+            require(data == expected, 'NATIVE_UPLOAD_CORRUPT')
 
     def upload_seed(self, identifier, exact, format_id):
         with self.store.locked():
@@ -196,6 +218,21 @@ class NativeInstall:
             # Commit/reboot requires a separate explicit stage, never an implicit firmware update.
             return self._done(journal, identifier, {"changed": True, "commit_required": True, "plan": plan})
 
+    def queue_status(self, identifier):
+        with self.store.locked():
+            journal = self.store.read('native.json')
+            job = journal['jobs'].get(identifier) if journal else None
+            require(job is not None and job['operation'] == 'components', 'OPERATION_OUTCOME_UNKNOWN')
+            exact, plan = job['args']['target'], job['prestate']
+            self._gate(exact, 'components')
+            catalog = self.channel.read('components')
+            require(catalog.get('firmware', {}).get('version') == exact['release']
+                    and catalog.get('firmware', {}).get('sandbox') == exact['sandbox'], 'COMPONENT_FIRMWARE_CHANGE_FORBIDDEN')
+            entries = catalog.get('component', {})
+            require({n for n, v in entries.items() if v.get('queued')} == set(plan['missing']) | set(plan['preserve'])
+                    and all(entries.get(n, {}).get('installed') == exact['release'] for n in plan['preserve']), 'COMPONENT_QUEUE_READBACK_FAILED')
+            return self._done(journal, identifier, {'changed': True, 'commit_required': True, 'plan': plan})
+
     def activate(self, identifier, exact, format_id, upload_id):
         with self.store.locked():
             uuid = self._volume(format_id, exact, "opkg-activate")
@@ -203,6 +240,8 @@ class NativeInstall:
             old = self.store.read("native.json")["jobs"].get(upload_id)
             require(old is not None and old["operation"] == "seed-upload" and old["state"] == "done"
                     and old["args"] == {"target": exact, "format_id": format_id}, "NATIVE_UPLOAD_RECEIPT_REQUIRED")
+            # An old upload receipt cannot authorize changed bytes after reconnect.
+            self._verify_upload_files(uuid)
             require(self.channel.read("opkg") == {}, "EXISTING_INSTALLATION_HANDOFF")
             journal = self._claim(identifier, "opkg-activate", {"target": exact, "format_id": format_id}, {})
             desired = {"disk": {"disk": uuid + ":/"}, "initrc": {"path": "/opt/etc/routerkit-seed/start"}}
@@ -289,7 +328,18 @@ class NativeInstall:
             require(self._json("GET", "/rci/show/sc/opkg") == desired, "OPKG_SAVE_UNPROVEN")
             return self._done(journal, identifier, {"normal_initrc": True, "volume": uuid})
 
-    def reboot(self, identifier, exact, initrc_id):
+    def initrc_status(self, identifier):
+        with self.store.locked():
+            journal = self.store.read('native.json')
+            job = journal['jobs'].get(identifier) if journal else None
+            require(job is not None and job['operation'] == 'normal-initrc', 'OPERATION_OUTCOME_UNKNOWN')
+            exact = job['args']['target']
+            uuid = self._volume(job['args']['format_id'], exact, 'runtime-initrc')
+            desired = {'disk': {'disk': uuid + ':/'}, 'initrc': {'path': '/opt/etc/initrc'}}
+            require(self.channel.read('opkg') == desired and self._json('GET', '/rci/show/sc/opkg') == desired, 'OPERATION_OUTCOME_UNKNOWN')
+            return self._done(journal, identifier, {'normal_initrc': True, 'volume': uuid})
+
+    def reboot(self, identifier, exact, initrc_id, *, previous_boot=None):
         with self.store.locked():
             self._gate(exact, "runtime-reboot")
             journal = self.store.read("native.json")
@@ -298,8 +348,21 @@ class NativeInstall:
                     and previous["args"]["target"] == exact, "VERIFIED_INITRC_HANDOFF_REQUIRED")
             uptime = self.channel.read("system").get("uptime")
             require(type(uptime) is int and uptime > 0, "REBOOT_IDENTITY_UNPROVEN")
-            self._claim(identifier, "runtime-reboot", {"target": exact, "initrc_id": initrc_id}, {"uptime": uptime})
+            self._claim(identifier, "runtime-reboot", {"target": exact, "initrc_id": initrc_id}, {"uptime": uptime, 'boot': previous_boot})
             self._json("POST", "/rci/", {"system": {"reboot": {}}})
             # Only the eventual complete native/network snapshot owner may
             # resolve this pending stage; never call reboot again on reconnect.
             return {"state": "ORDINARY_NETWORK_RECOVERY_PROOF_REQUIRED"}
+
+    def reboot_status(self, identifier, proof):
+        with self.store.locked():
+            journal = self.store.read('native.json')
+            job = journal['jobs'].get(identifier) if journal else None
+            require(job is not None and job['operation'] == 'runtime-reboot', 'OPERATION_OUTCOME_UNKNOWN')
+            self._gate(job['args']['target'], 'runtime-reboot')
+            init = journal['jobs'][job['args']['initrc_id']]
+            uuid = self._volume(init['args']['format_id'], job['args']['target'], 'runtime-reboot')
+            require(isinstance(job['prestate'].get('boot'), str) and proof.get('boot') != job['prestate']['boot']
+                    and proof.get('runtime') == 'routerkit' and proof.get('running') is True and proof.get('autostart') is True
+                    and proof.get('storage', {}).get('filesystem_id') == uuid.replace('-', '').lower(), 'REBOOT_IDENTITY_UNPROVEN')
+            return self._done(journal, identifier, {'boot': proof['boot'], 'reboot_observed': True})

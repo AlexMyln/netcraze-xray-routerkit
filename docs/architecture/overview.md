@@ -80,4 +80,4 @@ The [VPN/update panel](../panel.md) uses common CLI actions and the existing upd
 
 ## Desktop first installation
 
-The [Windows/Linux native Qt adapter](desktop-installer.md) adds a private durable stage machine and target-worker delegation to these same owners. Source/synthetic/build proof is separate from unproven native media/component/upload/OPKG contracts, authenticated seed provisioning and hardware acceptance. The public preview enables native auth/version diagnostics only; no real-router write or workstation `/opt` execution is available.
+The [Windows/Linux native Qt adapter](desktop-installer.md) connects a private durable stage machine, typed native API, signed offline seed and target-worker delegation to these same owners. Read-only reconnect, fresh-process/window resume and full synthetic native/seed GUI flow are implemented. Source/build proof is separate from release trust provisioning and exact hardware acceptance. The public preview enables native auth/version diagnostics only; no real-router write or workstation `/opt` execution is available.

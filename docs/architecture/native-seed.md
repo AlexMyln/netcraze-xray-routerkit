@@ -4,9 +4,10 @@
 
 This continuation of 6.1 implements typed native primitives, an offline seed
 builder, purpose-separated Ed25519 verification and a narrow target first-run
-service. The portable GUI still performs real-router **diagnostics only**. No
-production seed authority, runtime capsule, exact hardware acceptance or complete
-native stage adapter is provisioned. These modules must not be advertised as a
+service. `NativeStages` now connects these owners to the Qt wizard, including
+read-only reconnect and durable substep resume. The public build still performs
+real-router **diagnostics only**: no production seed authority, runtime capsule
+or exact hardware acceptance is provisioned. These modules must not be advertised as a
 working production installer. Neither CI nor a static firmware image proves USB,
 component, reboot, native identity or network recovery on a router.
 
@@ -21,8 +22,13 @@ component, reboot, native identity or network recovery on a router.
 | [Base catalog](https://bin.entware.net/aarch64-k3.10/Packages), [Keenetic catalog](https://bin.entware.net/aarch64-k3.10/keenetic/Packages) | Snapshot hashes and 51 exact package records in `manifests/entware-seed.json` | Full prerequisite closure, explicit virtual provider `ca-certs -> ca-bundle`, exact versions/sizes/hashes. Mutable catalogs are never queried by the target installer. |
 
 These are schema/source observations, not matrix acceptance. In particular the
-native router serial/ISA normalization and the complete ordinary network/boot
-snapshot remain unproven on hardware. The typed adapter rejects missing identity
+native identity/network schemas are also represented in the [original Rust client
+0.1.1 source](https://docs.rs/crate/keenetic-rci/0.1.1/source/src/model/identification.rs): version,
+identification, system mode, internet status and interface summaries. This is
+primary implementation evidence, not vendor certification. The adapter binds
+all five identification fields, checks `hwid == hw_id`, and retains display
+release separately from exact NDM build. The complete ordinary network/boot
+snapshot remains unproven on hardware. The typed adapter rejects missing identity
 instead of inferring it from a model name. Its empty signed acceptance list cannot
 authorize any write. No pending compatibility-matrix patch was imported.
 
@@ -48,6 +54,27 @@ readback afterward. A saved OPKG configuration is not seed/runtime health.
 An unknown activation can be resolved only by matching both states, without
 repeating activation or persistence. Journal files use the existing private
 Windows DACL / POSIX fsync store, with bounded no-replay claims.
+Both uploaded archives are re-read immediately before OPKG activation; an old
+upload receipt cannot authorize replaced bytes.
+
+The v2 seed envelope includes an exact firmware tuple and explicit WAN/LAN/Wi-Fi
+interface ids/types. No first-interface heuristic establishes network health.
+GUI provisioning loads public keys only from the application release root,
+never the selected bundle directory. Before USB confirmation it verifies the
+seed signature/source/lock, every IPK, the standard signed runtime capsule and
+authority fingerprint, Xray pin, frozen control bytes, archive metadata and the
+complete identical bootstrap/runtime file tree. Source/CI provides none of those
+production authorities. Synthetic acceptance is rejected by the public policy.
+
+`Session` retries reads only, with bounded reconnect and fresh authenticated
+target identity. Passwords remain memory-only; a new GUI process requires login.
+Native mutations have a local intent before submission and operation-specific
+readback queries. Seed jobs also bind action and request digest. Unknown/dead
+claims stop, running jobs are polled, and a completed result is never resubmitted.
+After seed upload an address change requires explicit re-enrollment review;
+automatic address rebinding is not implemented. Before seed, component reboot
+evidence uses exact identity, decreasing uptime, catalog and full network reads;
+after seed, boot id and USB device/UUID plus fresh runtime proof are required.
 
 ## Seed, target execution and secrets
 
@@ -88,16 +115,26 @@ distinguish running, dead/reused and unknown states without replay.
 
 The seed resume hook is enabled only after healthy adoption. The controller must
 switch OPKG to the normal `/opt/etc/initrc` with verified save before final boot
-recovery; that whole native/network stage integration remains gated. Final panel
+recovery; `NativeStages` implements the readback/save/reboot/reconnect sequence.
+Final panel
 handoff is explicit: only a completed panel job plus the existing Home gate may
 retire enrollment and the seed boot hook. A panel config file alone is insufficient.
+A durable target completion receipt is written before listener retirement. The
+desktop stores the verified panel handoff first; a fresh process can finish by
+reading that receipt through native TLS without reopening enrollment.
 
 ## Verification and remaining gates
 
 Windows/Linux tests cover native TLS wire operations, authentication boundaries,
 signature/source/lock/hash checks, archive rejection, exact USB selection,
 no-op/component catalog guards, corrupt upload, fresh-process resume and detached
-private job claims. Qt still exercises the existing full synthetic wizard.
+private job claims. The new TLS lab exercises the real native/seed protocols,
+v2 signature/closure/package validators and `NativeStages` through actual Qt
+controls. It covers eight lost-response points, cancellation, a fresh process
+after format, a new window during an accepted runtime job, and final real panel
+assets over validated TLS after seed retirement. Kernel/NDM/USB/Xray effects and
+hardware eligibility alone are synthetic; the test authority is temporary and
+its acceptance cannot pass the production verifier. Legacy tests remain separate.
 Linux CI additionally builds the real locked dependency candidate and executes
 ARM64 Python/SSL, OpenSSL, curl, opkg and the detach primitive under QEMU userspace.
 The ARM64 check does **not** run the target install hook, format/mount USB, emulate
@@ -105,7 +142,7 @@ NDM, prove package postinst execution, or supply hardware acceptance. No unsigne
 Entware seed binary is published as an artifact.
 
 Still required: accepted exact native identity/network/boot/media behavior,
-automatic reconnect and the complete GUI stage adapter, a separately provisioned
+a separately provisioned
 seed/runtime trust delivery, and a canary hardware run. Source paths and typed
 fixtures are useful reviewable implementation; all of these gates remain closed
 in the public app. Roadmap item 7, merge and production release are untouched.

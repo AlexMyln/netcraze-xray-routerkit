@@ -30,7 +30,11 @@ except ImportError:
     x509 = None
 
 
-TARGET = {"model": "SYNTHETIC-ARM64", "release": "synthetic-build-1", "sandbox": "synthetic", "serial": "SYNTHETIC-TARGET-ONE", "arch": "arm64"}
+VERSION = {"model": "Synthetic product", "hw_id": "SYNTHETIC-ARM64", "title": "synthetic-v1",
+           "release": "synthetic-release", "sandbox": "synthetic", "arch": "arm64", "ndm": {"exact": "synthetic-build-1"}}
+IDENTIFICATION = {"serial": "SYNTHETIC-TARGET-ONE", "hwid": "SYNTHETIC-ARM64", "mac": "02:00:00:00:00:62",
+                  "servicetag": "SYNTHETIC-SERVICE", "cid": "SYNTHETIC-CUSTOMER"}
+TARGET = ns.target(VERSION, IDENTIFICATION)
 VOLUME = "-".join(("0" * 8, "0" * 4, "4" + "0" * 3, "8" + "0" * 3, "0" * 10 + "62"))
 
 
@@ -90,7 +94,7 @@ class NativeInstallTests(unittest.TestCase):
                 self.wfile.write(body)
             def do_GET(self):
                 test.events.append(("GET", self.path))
-                values = {"/rci/show/version": TARGET, "/rci/show/media": test.media,
+                values = {"/rci/show/version": VERSION, "/rci/show/identification": IDENTIFICATION, "/rci/show/media": test.media,
                     "/rci/show/rc/opkg": test.opkg, "/rci/show/sc/opkg": test.opkg,
                     "/rci/components/list": test.catalog}
                 values["/rci/show/system"] = {"uptime": test.uptime}
@@ -204,6 +208,14 @@ class NativeInstallTests(unittest.TestCase):
         with self.assertRaisesRegex(InstallError, "NATIVE_UPLOAD_CORRUPT"):
             self.api.upload_seed("b" * 32, TARGET, "a" * 32)
         self.assertFalse(any(isinstance(v, dict) and "system" in v for _, v in self.events))
+
+    def test_changed_uploaded_archive_before_activation_cannot_execute_or_save(self):
+        self.format()
+        self.api.upload_seed("b" * 32, TARGET, "a" * 32)
+        self.files[VOLUME + ':/install/routerkit-binding.tar.gz'] += b'corrupt'
+        with self.assertRaisesRegex(InstallError, 'NATIVE_UPLOAD_CORRUPT'):
+            self.api.activate('c' * 32, TARGET, 'a' * 32, 'b' * 32)
+        self.assertFalse(any(isinstance(v, dict) and ('opkg' in v or 'system' in v) for _, v in self.events))
 
     def test_component_exact_catalog_noop_and_minimal_queue(self):
         result = self.api.queue_components("d" * 32, TARGET)

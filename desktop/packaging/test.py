@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 faulthandler.enable()
 faulthandler.dump_traceback_later(180, exit=True)
 try:
-    names = ["core", "native", "seed", "native_install", "seed_channel", "seed_service", "gui", "packaging"]
+    names = ["core", "native", "seed", "native_install", "seed_channel", "seed_service", "provisioning", "native_stages", "gui", "native_gui", "packaging"]
     suite = unittest.defaultTestLoader.loadTestsFromNames(["tests.installer.test_" + name for name in names])
     result = unittest.TextTestRunner(verbosity=2).run(suite)
 finally:

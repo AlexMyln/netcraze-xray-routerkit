@@ -22,6 +22,8 @@ READS = {"version": "/rci/show/version", "system": "/rci/show/system",
          "media": "/rci/show/media", "components": "/rci/components/list",
          "opkg": "/rci/show/rc/opkg", "startup": "/ci/startup-config",
          "running": "/ci/running-config"}
+READS.update({"identification": "/rci/show/identification", "mode": "/rci/show/system/mode",
+              "internet": "/rci/show/internet/status", "interfaces": "/rci/show/interface"})
 LIMIT = 1024 * 1024
 PRIVATE = tuple(ipaddress.ip_network(v) for v in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
@@ -128,6 +130,7 @@ class Native:
         self.close()
         try:
             status, headers, _ = self._wire("GET", "/auth")
+            require(status not in (502, 503, 504), "NATIVE_UNAVAILABLE")
             require(status == 401 and self.cookie, "AUTH_SCHEMA_UNPROVEN")
             response = auth_response(login, password, headers.get("x-ndm-realm"), headers.get("x-ndm-challenge"))
             status, _, _ = self._wire("POST", "/auth", {"login": login, "password": response})
@@ -140,6 +143,7 @@ class Native:
     def read(self, kind):
         require(self.authenticated and kind in READS, "AUTH_REQUIRED")
         status, headers, body = self._wire("GET", READS[kind])
+        require(status not in (502, 503, 504), "NATIVE_UNAVAILABLE")
         if status == 401:
             self.close()
             raise InstallError("SESSION_EXPIRED")
@@ -149,6 +153,10 @@ class Native:
             return load_json_payload(body.decode())
         except (ValueError, UnicodeError, ProfileSourceError):
             raise InstallError("NATIVE_SCHEMA_UNPROVEN") from None
+
+    def identity(self):
+        from .native_schema import target
+        return target(self.read("version"), self.read("identification"))
 
     def discover(self):
         # Exact unknown forms remain private. Never relabel a build by prefix.

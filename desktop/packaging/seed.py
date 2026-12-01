@@ -12,6 +12,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import routerkit_seed as seed
 
 
+def public_runtime():
+    import routerkit_package_schema as package_schema
+    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+    # Exactly the standard runtime tree. The Entware lock is already carried at
+    # etc/routerkit-seed/lock.json, outside the independently signed capsule.
+    return {n: (ROOT / n).read_bytes() for n in names if package_schema.allowed_content(n)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, required=True)
@@ -33,12 +41,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         data = dict(pool.map(obtain, [lock["installer"], *lock["packages"]]))
     scripts = {p.name: p.read_bytes() for p in (ROOT / "desktop/seed").iterdir() if p.is_file()}
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("seed_public_payload", ROOT / "desktop/packaging/build.py")
-    builder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(builder)
-    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    public = {n: (ROOT / n).read_bytes() for n in names if builder.allowed(n)}
+    public = public_runtime()
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip()
     capsule = None
     if args.runtime_capsule:

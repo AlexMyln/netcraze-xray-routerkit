@@ -135,7 +135,7 @@ class SeedTLSTests(unittest.TestCase):
             self.assertEqual(request("GET", "/v1/jobs/" + "b" * 32)[1]["state"], "unknown")
             value = json.dumps({"action": "runtime", "params": {"selection": "synthetic-secret"}}).encode()
             self.assertEqual(request("POST", "/v1/jobs/" + "b" * 32, body=value, extra={"Content-Type": "application/json"})[1]["state"], "accepted")
-            self.assertEqual(request("POST", "/v1/complete", body=b"")[1], {"state": "complete"})
+            self.assertEqual(request("POST", "/v1/complete/" + 'b' * 32, body=b"")[1], {"state": "complete"})
             thread.join(5)
             self.assertFalse(thread.is_alive())
         self.assertEqual(errors, [])

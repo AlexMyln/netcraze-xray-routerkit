@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import routerkit_control as c
 from routerkit_update import Runtime
+from routerkit_first_install_protocol import request_digest
 
 BASE = "var/lib/routerkit/first-install"
 SERVICE = "etc/routerkit-seed/service"
@@ -39,7 +40,7 @@ class SeedJobs:
     def submit(self, identifier, request):
         self.guard()
         if (not ID.fullmatch(identifier) or not isinstance(request, dict)
-                or set(request) != {"action", "params"} or request["action"] not in ("runtime", "native", "panel")
+                or set(request) != {"action", "params"} or request["action"] not in ("runtime", "native", "panel", "verify")
                 or not isinstance(request["params"], dict)):
             raise c.ControlError("FIRST_INSTALL_REQUEST_REJECTED", 1)
         value = {**request, "storage": self.storage}
@@ -55,7 +56,7 @@ class SeedJobs:
             # worker has not published a running receipt before power loss.
             if c.optional(path) or c.optional(self.root / BASE / (identifier + ".json")):
                 raise c.ControlError("FIRST_INSTALL_OUTCOME_QUERY_REQUIRED", 1)
-            if len(list(directory.iterdir())) >= 32:
+            if len(list(directory.iterdir())) >= 64:
                 raise c.ControlError("FIRST_INSTALL_REQUEST_BOUND", 1)
             if any(p.name.endswith(".json") for p in directory.iterdir()):
                 raise c.ControlError("FIRST_INSTALL_PENDING_REVIEW_REQUIRED", 1)
@@ -72,13 +73,18 @@ class SeedJobs:
         # A new session detaches from HTTP, GUI and NDM hook queues. No secret
         # in argv/env/stdout; only an opaque job id reaches the child command.
         try:
-            subprocess.Popen(command + ["first-install", "run", "--id", identifier],
+            child = subprocess.Popen(command + ["first-install", "run", "--id", identifier],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 close_fds=True, start_new_session=True, cwd=str(self.root),
                 env={"PATH": "/opt/bin:/opt/sbin:/usr/bin:/bin", "HOME": "/opt/root", "LANG": "C"})
         except OSError:
             raise c.ControlError("FIRST_INSTALL_LAUNCH_UNKNOWN", 3) from None
-        return {"id": identifier, "state": "accepted"}
+        owner = list(c.epoch(child.pid) or ()) if type(child.pid) is int else []
+        # Sidecar process evidence touches no runtime tuple. Never wait for a
+        # writer lock already acquired by the detached child.
+        c.publish(self.root, directory / (identifier + '.owner'), c.encode({"owner": owner, "boot": c.boot_identity()}))
+        return {"id": identifier, "state": "accepted", "action": request['action'],
+                "request_digest": request_digest(request['action'], request['params'], self.storage)}
 
     def status(self, identifier):
         if not ID.fullmatch(identifier):
@@ -86,6 +92,15 @@ class SeedJobs:
         self.guard()
         item = c.optional(self.root / BASE / (identifier + ".json"))
         if not item:
+            request = c.optional(self.root / BASE / 'requests' / (identifier + '.json'))
+            owner = c.optional(self.root / BASE / 'requests' / (identifier + '.owner'))
+            if request and owner:
+                claim = c.decode(owner[0])
+                pid = claim.get('owner', [])
+                if len(pid) == 4 and claim.get('boot') == c.boot_identity() and list(c.epoch(pid[0]) or ()) == pid:
+                    value = c.decode(request[0])
+                    return {"id": identifier, "state": "queued", "action": value['action'],
+                            "request_digest": request_digest(value['action'], value['params'], self.storage)}
             return {"id": identifier, "state": "unknown"}
         value = c.decode(item[0])
         state = value["state"]
@@ -101,23 +116,31 @@ class SeedJobs:
                 live = False
             if not live:
                 state = "recovery"
-        return {"id": identifier, "state": state, "result": value["result"] if state == "done" else None}
+        return {"id": identifier, "state": state, "result": value["result"] if state == "done" else None,
+                "action": value.get('action'), "request_digest": value.get('request_digest')}
 
-    def complete(self):
+    def fresh(self, *args):
         self.guard()
-        from routerkit_home import Home
-        Home(self.root).gate()
-        with c.mutation(self.root):
-            done = False
-            for p in (self.root / BASE).glob("*.json"):
-                if ID.fullmatch(p.stem):
-                    value = c.decode(c.read(p)[0])
-                    done |= value.get("action") == "panel" and value.get("state") == "done"
-            if not done:
-                raise c.ControlError("SEED_PANEL_HANDOFF_REQUIRED", 1)
-            init = self.root / "etc/init.d/S21routerkit-seed"
-            if init.exists():
-                c.publish(self.root, init, c.read(init)[0], 0o600)
+        from routerkit_bootstrap_apply import run_bounded_process
+        result = run_bounded_process([str(self.root / 'bin/routerkit'), 'first-install', *args], timeout=12,
+            cwd=self.root, env={"PATH": "/opt/bin:/opt/sbin:/usr/bin:/bin", "HOME": "/opt", "LANG": "C"}, maximum_output=65536)
+        if result.returncode:
+            raise c.ControlError('FIRST_INSTALL_PROOF_REQUIRED', 1)
+        return c.decode(result.stdout)
+
+    def observe(self):
+        self.guard()
+        if not (self.root / c.ACTIVE).exists():
+            return {"schema": 1, "runtime": "entware", "running": False, "autostart": False,
+                    "storage": self.storage, "boot": c.boot_identity()}
+        return self.fresh('proof')
+
+    def complete(self, identifier):
+        if not ID.fullmatch(identifier):
+            raise c.ControlError('FIRST_INSTALL_REQUEST_REJECTED', 1)
+        result = self.fresh('retire', '--id', identifier)
+        if result.get('panel_job') != identifier:
+            raise c.ControlError('SEED_PANEL_HANDOFF_REQUIRED', 1)
         return {"state": "complete"}
 
 
@@ -156,6 +179,9 @@ def provision(root, *, bind, storage):
     return {"result": "AUTHENTICATED_NATIVE_ENROLLMENT_REQUIRED"}
 
 
+from routerkit_seed_http import handler
+
+
 def serve(root=Path("/opt")):
     # No normal admin panel is started, and no Home/adoption gate is weakened.
     config = c.decode(c.read(root / SERVICE / "config.json")[0])
@@ -164,79 +190,7 @@ def serve(root=Path("/opt")):
     deadline = time.monotonic() + min(3600, config["expires"] - time.time())
     jobs = SeedJobs(root, config["storage"])
     jobs.guard()
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
-        def log_message(self, *_):
-            pass
-        def handle_one_request(self):
-            self.connection.settimeout(8)
-            def expire():
-                try:
-                    self.connection.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-            timer = threading.Timer(15, expire)
-            timer.daemon = True
-            timer.start()
-            try:
-                super().handle_one_request()
-            finally:
-                timer.cancel()
-        def parse_request(self):
-            from routerkit_panel import HeaderReader
-            original = self.rfile
-            self.rfile = HeaderReader(original)
-            try:
-                return super().parse_request()
-            finally:
-                self.rfile = original
-        def reply(self, status, value):
-            data = c.encode(value)
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            self.wfile.write(data)
-            self.close_connection = True
-        def do_GET(self):
-            self.execute(False)
-        def do_POST(self):
-            self.execute(True)
-        def execute(self, write):
-            try:
-                if (time.time() > config["expires"] or time.monotonic() > deadline
-                        or self.headers.get_all("Host") != [config["bind"] + ":8444"]
-                        or self.headers.get("Origin") is not None or self.headers.get("Transfer-Encoding") is not None
-                        or self.headers.get("Content-Encoding") is not None):
-                    return self.reply(403, {"result": "SEED_REQUEST_REJECTED"})
-                auth = self.headers.get_all("Authorization", [])
-                if len(auth) != 1 or not re.fullmatch(r"Bearer [a-f0-9]{64}", auth[0]) or not hmac.compare_digest(
-                        hashlib.sha256(auth[0][7:].encode()).hexdigest(), config["token_sha256"]):
-                    return self.reply(401, {"result": "SEED_AUTH_REQUIRED"})
-                match = re.fullmatch(r"/v1/jobs/([a-f0-9]{32})", self.path)
-                if self.path == "/v1/complete" and write and self.headers.get_all("Content-Length") == ["0"]:
-                    result = jobs.complete()
-                    self.reply(200, result)
-                    self.server.completed = True
-                    return
-                if not match:
-                    return self.reply(404, {"result": "SEED_OPERATION_DENIED"})
-                if write:
-                    lengths = self.headers.get_all("Content-Length", [])
-                    if len(lengths) != 1 or not lengths[0].isdigit() or not 0 < int(lengths[0]) <= 2 * 1024 * 1024:
-                        return self.reply(400, {"result": "SEED_REQUEST_BOUND"})
-                    if self.headers.get("Content-Type") != "application/json":
-                        return self.reply(400, {"result": "SEED_REQUEST_REJECTED"})
-                    from routerkit_profile_source import load_json_payload
-                    value = load_json_payload(self.rfile.read(int(lengths[0])).decode())
-                    result = jobs.submit(match[1], value)
-                else:
-                    result = jobs.status(match[1])
-                return self.reply(200, result)
-            except Exception:
-                return self.reply(409, {"result": "FIRST_INSTALL_RECOVERY_REQUIRED"})
+    Handler = handler(jobs, config, deadline)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(str(root / SERVICE / "server.crt"), str(root / SERVICE / "server.key"))

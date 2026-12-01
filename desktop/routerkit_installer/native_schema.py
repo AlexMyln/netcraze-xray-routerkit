@@ -8,12 +8,71 @@ import re
 from .errors import require
 
 REQUIRED = ("opkg", "ext", "ext-utils", "proxy")
+FIRMWARE = ("model", "title", "release", "firmware_release", "sandbox", "arch")
 
 
 def text(value, code="NATIVE_SCHEMA_UNPROVEN"):
     require(isinstance(value, str) and 0 < len(value) <= 128
             and all(32 <= ord(c) < 127 for c in value), code)
     return value
+
+
+def target(version, identification):
+    from routerkit_seed import sha, encode
+    require(isinstance(version, dict) and isinstance(identification, dict)
+            and isinstance(version.get("ndm"), dict), "NATIVE_ROUTER_IDENTITY_REQUIRED")
+    require(identification.get("hwid") == version.get("hw_id"), "NATIVE_ROUTER_IDENTITY_REQUIRED")
+    fields = {k: text(identification.get(k), "NATIVE_ROUTER_IDENTITY_REQUIRED")
+              for k in ("serial", "servicetag", "mac", "hwid", "cid")}
+    require(fields["serial"] not in ("0", "0000", "unknown"), "NATIVE_ROUTER_IDENTITY_REQUIRED")
+    return {"model": text(version.get("hw_id")), "title": text(version.get("title")),
+            "release": text(version["ndm"].get("exact")), "firmware_release": text(version.get("release")),
+            "sandbox": text(version.get("sandbox")), "arch": text(version.get("arch")),
+            "serial": fields["serial"], "identity_sha256": sha(encode(fields))}
+
+
+def contract(value, exact):
+    require(isinstance(value, dict) and set(value) == {"schema", "firmware", "roles"}
+            and value["schema"] == "routerkit.native-contract.v1"
+            and value["firmware"] == {k: exact[k] for k in FIRMWARE}, "NATIVE_CONTRACT_REQUIRED")
+    roles = value["roles"]
+    require(isinstance(roles, dict) and set(roles) == {"wan", "lan", "wifi"}, "NATIVE_NETWORK_CONTRACT_REQUIRED")
+    names = []
+    for role, rows in roles.items():
+        require(isinstance(rows, list) and 1 <= len(rows) <= 8, "NATIVE_NETWORK_CONTRACT_REQUIRED")
+        for row in rows:
+            require(isinstance(row, dict) and set(row) == {"id", "type"}
+                    and re.fullmatch(r"[A-Za-z][A-Za-z0-9/._:-]{0,63}", row["id"])
+                    and isinstance(row["type"], str) and 0 < len(row["type"]) <= 64, "NATIVE_NETWORK_CONTRACT_REQUIRED")
+            names.append(row["id"])
+    require(len(names) == len(set(names)), "NATIVE_NETWORK_CONTRACT_REQUIRED")
+    return roles
+
+
+def network(mode, internet, interfaces, roles):
+    require(isinstance(mode, dict) and mode.get("active") == mode.get("selected") == "router", "ROUTER_MODE_REQUIRED")
+    require(isinstance(internet, dict) and all(internet.get(k) is True for k in
+            ("enabled", "internet", "reliable", "gateway-accessible", "dns-accessible")), "ORDINARY_NETWORK_UNHEALTHY")
+    require(isinstance(interfaces, dict) and len(interfaces) <= 256, "NATIVE_NETWORK_CONTRACT_REQUIRED")
+    for role, rows in roles.items():
+        for expected in rows:
+            row = interfaces.get(expected["id"], {})
+            require(row.get("id") == row.get("interface-name") == expected["id"]
+                    and row.get("type") == expected["type"] and row.get("state") == row.get("link") == "up",
+                    "ORDINARY_NETWORK_UNHEALTHY")
+            layers = row.get("summary", {}).get("layer", {})
+            required = ("conf", "link", "ctrl", "ipv4") if role == "wan" else ("conf", "link")
+            require(all(layers.get(k) == "running" for k in required), "ORDINARY_NETWORK_UNHEALTHY")
+    return {k: True for k in ("wan", "route", "dns", "lan", "wifi", "management")}
+
+
+def uptime(value):
+    if type(value) is int:
+        require(0 <= value < 2**40, "REBOOT_IDENTITY_UNPROVEN")
+        return value
+    m = re.fullmatch(r"(?:(\d{1,7}) days?, )?(\d{2}):(\d{2}):(\d{2})", value if isinstance(value, str) else "")
+    require(m is not None and int(m[2]) < 24 and int(m[3]) < 60 and int(m[4]) < 60, "REBOOT_IDENTITY_UNPROVEN")
+    return int(m[1] or 0) * 86400 + int(m[2]) * 3600 + int(m[3]) * 60 + int(m[4])
 
 
 def media(value):

@@ -80,4 +80,4 @@ NetcrazeOS 5.1.5 — предварительная историческая н�
 
 ## Первая установка с desktop
 
-[Нативный Qt adapter Windows/Linux](desktop-installer.ru.md) добавляет private durable stage machine и target worker с теми же owners. Source/synthetic/build proof не заменяет native media/component/upload/OPKG contract, authenticated seed provisioning и hardware acceptance. Публичный preview разрешает только native auth/version diagnostics; реальных router writes и `/opt` на ПК нет.
+[Нативный Qt adapter Windows/Linux](desktop-installer.ru.md) связывает private durable stage machine, typed native API, signed offline seed и target worker с теми же owners. Read-only reconnect, fresh-process/window resume и полный synthetic native/seed GUI flow реализованы. Source/build proof не заменяет release trust provisioning и точную hardware acceptance. Публичный preview разрешает только native auth/version diagnostics; реальных router writes и `/opt` на ПК нет.

@@ -7,8 +7,8 @@
 ```text
 Windows/Linux Qt widgets (без HTML/webview runtime)
  -> общий stage machine + private receipt
- -> typed native transport (preview: только auth/version)
- -> будущий authenticated USB/OPKG seed handoff [GATED]
+ -> NativeStages: typed native API + read-only Session reconnect
+ -> authenticated USB/OPKG seed handoff (source; release/hardware GATED)
  -> отдельный supervised target process, не hook queue и не /opt на ПК
  -> TargetWorker: USB/root/arm64 + доверенные prerequisites
  -> signed package owner + exact source pin + verified tree
@@ -23,7 +23,7 @@ GUI напрямую использует общий JSON/HTTPS parser. Target �
 и явный выбор узлов; изменившийся HTTPS response требует новой selection.
 `compile_selection` вызывает существующий generator, native операции — Home
 actions. Нового диалекта Xray/import/routing нет. Desktop не импортирует frozen
-control-v1 и не запускает target scripts. `first-install run|status --id` работает
+control-v1 и не запускает target scripts. `first-install run|status|proof|retire` работает
 только с фиксированным private target spool, без path/shell/CLI/RCI passthrough.
 
 Worker проверяет стандартный signed envelope, exact commit, safe extraction и
@@ -33,11 +33,12 @@ opkg/Python/OpenSSL/curl. Xray HTTPS/destination/hash/version/archive/rollback
 из active verified generation**; старый seed не обходит Home.gate. Frozen control-v1
 и panel guards не меняются.
 
-Python worker не решает доставку собственного доверенного seed или активацию
-Entware: Python/OpenSSL уже должны работать. Preview manifest явно оставляет эти
-prerequisites непоставленными. Нет `curl|sh`, unsigned moving installer, TOFU,
-fake runtime или предположения о Linux shell в `/a`. Реальный native adapter
-не имеет submit/format.
+Signed offline seed поставляет pinned Entware/Python/OpenSSL closure до входа в
+Python worker. GUI проверяет полную capsule до destructive confirmation; native
+OPKG activation и seed proof решают cold start без открытия обычной unadopted
+панели. Preview manifest явно отмечает отсутствие release provisioning. Нет
+`curl|sh`, unsigned moving installer, TOFU, fake runtime или Linux shell в `/a`.
+У публичной сборки нет authority и write acceptance.
 
 ## Native evidence и gates
 
@@ -88,11 +89,12 @@ Opaque operation id/request digest fsync-ятся **до** submit. Pending оп�
 claim-ит один раз под shared lock и оставляет running receipt при неизвестном
 завершении.
 
-Core требует durable status/idempotency и точную stage verification у transport.
-Реальный adapter этих возможностей ещё не имеет и не входит в write flow.
-Будущий native adapter обязан делать read-before-write/readback/verified-save/
-saved-verification и bounded reconnect. Компоненты fixture — логические
-prerequisites, не выданные за реальные имена firmware components.
+`NativeStages` реализует точные no-replay status queries, fresh identity/storage/
+network reads, verified save, component reboot и финальное boot recovery.
+`Session` переподключает только чтение; POST не повторяется. Native SDK и stage
+journals используют отдельные private locks под core writer lock, без рекурсивного
+захвата. Потерянный native receipt блокирует запись. Exact schemas и открытые
+gates описаны в [native contract](native-seed.ru.md).
 
 Target job не удерживает common lock при запуске panel supervisor; runtime/native
 сохраняют собственные lock/recovery owners. Новая whole-install transaction не
@@ -129,6 +131,8 @@ panel assets. Это не Xray traffic/USB format/Entware boot/production panel 
 
 [Контракт native API/offline seed](native-seed.ru.md) описывает typed primitives,
 проверку подписи, сборщик offline closure и target TLS job service. Публичный GUI
-остаётся диагностическим: exact identity/network/reconnect integration,
-provisioning и аппаратная приёмка gated. Раннее описание missing seed выше
-относится к исходному preview; новые модули не создают production authority.
+остаётся диагностическим из-за отсутствия provisioning и аппаратной приёмки.
+Source GUI использует полный native stage adapter, только когда отдельно
+provisioned v2 комплект проходит все gates. Synthetic Qt/TLS tests проходят тот
+же adapter, включая новое окно во время job и completion после seed retirement;
+публичного test-mode selector нет.

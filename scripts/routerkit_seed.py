@@ -256,8 +256,10 @@ def verify(metadata, signature, data, trust, *, source_commit, lock_sha256):
     from cryptography.exceptions import InvalidSignature
     need(len(metadata) <= 128 * 1024 and len(signature) == 64 and isinstance(trust, dict) and trust, "SEED_AUTHORITY_REQUIRED")
     value = load(metadata)
-    need(isinstance(value, dict) and set(value) == {"schema", "key_id", "source_commit", "target", "archive", "lock_sha256", "files", "acceptance"}
-         and value["schema"] == "routerkit.seed.v1" and value["target"] == "linux-arm64"
+    base = {"schema", "key_id", "source_commit", "target", "archive", "lock_sha256", "files", "acceptance"}
+    need(isinstance(value, dict) and (value.get("schema") == "routerkit.seed.v1" and set(value) == base
+         or value.get("schema") == "routerkit.seed.v2" and set(value) == base | {"native_contract"})
+         and value["target"] == "linux-arm64"
          and value["source_commit"] == source_commit and re.fullmatch(r"[a-f0-9]{40}", source_commit), "SEED_MANIFEST_INVALID")
     key = trust.get(value["key_id"])
     need(isinstance(key, bytes) and len(key) == 32, "SEED_AUTHORITY_REQUIRED")
@@ -278,8 +280,13 @@ def verify(metadata, signature, data, trust, *, source_commit, lock_sha256):
 
 
 class VerifiedSeed:
+    evidence = "source"
     def __init__(self, metadata, data):
         self.metadata, self.data = metadata, data
 
     def eligible(self, exact_target, operation):
+        if self.metadata.get("schema") == "routerkit.seed.v2":
+            fields = ("model", "title", "release", "firmware_release", "sandbox", "arch")
+            need(isinstance(exact_target, dict) and all(k in exact_target for k in fields), "SEED_TARGET_INVALID")
+            exact_target = {k: exact_target[k] for k in fields}
         need({"target": exact_target, "operation": operation, "evidence": "hardware"} in self.metadata["acceptance"], "EXACT_FIRMWARE_ACCEPTANCE_REQUIRED")

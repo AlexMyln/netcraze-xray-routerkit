@@ -11,10 +11,10 @@ import threading
 
 from .errors import InstallError, require
 from .private import encode
+from .native_schema import REQUIRED as COMPONENTS
 
 STAGES = ("checkpoint", "components", "format", "upload", "activate",
           "runtime", "reboot", "native", "panel")
-COMPONENTS = ("opkg", "ext", "ext4-tools", "proxy")
 BINDING = ("router_id", "model", "display", "build", "channel", "arch")
 DISK = ("id", "serial", "port", "bytes")
 
@@ -41,7 +41,7 @@ def snapshot(value):
     for disk in value["disks"]:
         require(isinstance(disk, dict) and set(disk) == set(DISK) | {"internal", "system", "mounted", "filesystem"}, "USB_INVENTORY_UNPROVEN")
         require(all(isinstance(disk[k], str) and 0 < len(disk[k]) <= 128 and all(ord(c) >= 32 for c in disk[k]) for k in ("id", "serial", "port"))
-                and type(disk["bytes"]) is int and 1024**3 <= disk["bytes"] <= 16 * 1024**4
+                and type(disk["bytes"]) is int and 0 < disk["bytes"] <= 16 * 1024**4
                 and all(type(disk[k]) is bool for k in ("internal", "system", "mounted"))
                 and disk["filesystem"] in ("none", "fat", "ntfs", "ext4", "other"), "USB_IDENTITY_UNPROVEN")
         require(disk["id"] not in ids and disk["serial"] not in ("unknown", "", "0"), "USB_IDENTITY_AMBIGUOUS")
@@ -114,7 +114,8 @@ class Installer:
         self.transport.eligible(value)
         completed = receipt["completed"]
         pending = receipt["pending"]["stage"] if receipt["pending"] else None
-        require(value["runtime"] == "absent" or "runtime" in completed or pending == "runtime", "UNEXPECTED_EXISTING_RUNTIME")
+        require(value["runtime"] == "absent" or "runtime" in completed or pending == "runtime"
+                or value["runtime"] == "entware" and ("activate" in completed or pending == "activate"), "UNEXPECTED_EXISTING_RUNTIME")
         if value["opt"]["mount"] is not None:
             require(("activate" in completed or pending == "activate")
                 and value["opt"] == {"disk": expected["usb"]["id"], "filesystem": "ext4", "mount": "/opt"}, "OPT_STORAGE_CHANGED")
@@ -126,6 +127,8 @@ class Installer:
         """Blocking core; GUI uses a worker thread. Cancel stops at a safe boundary."""
         with self.store.locked():
             r = self.receipt()
+            if hasattr(self.transport, "configure_wait"):
+                self.transport.configure_wait(self.cancel, progress)
             # Freeze the operator's semantic scope before the first target write.
             # Raw source/password are intentionally absent from local receipts.
             if r["scope"] is None:
@@ -141,12 +144,19 @@ class Installer:
                     r["cancelled"] = True
                     self.store.write(r)
                     raise InstallError("CANCELLED_AT_SAFE_BOUNDARY")
-                current = self.guard(r)
                 progress(stage)
+                current = self.guard(r)
+                if self.cancel.is_set():
+                    r['cancelled'] = True
+                    self.store.write(r)
+                    raise InstallError('CANCELLED_AT_SAFE_BOUNDARY')
                 if r["pending"]:
                     # Receipt/status calls never rerun a mutation. A missing receipt
                     # after an uncertain submit requires review, even if no-op seems likely.
-                    result = self.transport.operation(r["pending"]["id"])
+                    if hasattr(self.transport, 'resume'):
+                        result = self.transport.resume(r['pending']['id'], selection=selection, panel_password=panel_password)
+                    else:
+                        result = self.transport.operation(r["pending"]["id"])
                     require(result is not None, "OPERATION_OUTCOME_UNKNOWN")
                 else:
                     args = {"binding": r["binding"]}
@@ -184,7 +194,14 @@ class Installer:
                 r["pending"] = None
                 self.store.write(r)
             progress("complete")
-            return self.safe_report(r)
+            return self.finalize(r)
+
+    def finalize(self, receipt=None):
+        r = receipt or self.receipt()
+        require(r["completed"] == list(STAGES), "INSTALLATION_NOT_COMPLETE")
+        if hasattr(self.transport, "finish"):
+            self.transport.finish(r["handoff"])
+        return self.safe_report(r)
 
     def safe_report(self, receipt=None):
         r = receipt or self.receipt()

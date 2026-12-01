@@ -22,17 +22,19 @@ the wizard. Unselected devices and Default are preserved.
 The preview executable can attempt bounded native login/version diagnostics for
 one explicitly selected RFC1918 IPv4 address. The default route supplies a hint;
 there is no subnet/fleet scan. An unknown native response is a diagnostic,
-never permission to write. Successful authentication currently ends at
-`NATIVE_WRITE_CONTRACT_REQUIRED`. The synthetic test journey executes the full
-wizard and real common JSON/generation/strict-plan/native-verification code;
+never permission to write. Without release provisioning authentication ends at
+`NATIVE_WRITE_CONTRACT_REQUIRED`. The source GUI now connects native API/seed via
+`NativeStages`. Its synthetic TLS journey uses the same auth/RCI/upload/seed
+protocols and real common JSON/generation/strict-plan/native-verification code;
 USB/components/boot/Entware/Xray traffic remain simulated OS boundaries.
 
-The exact media/component/upload/OPKG HTTP schemas, authenticated cold-start
-seed handoff and a fully pinned Entware/Python dependency closure are **not yet
-proven or provisioned**. The public app contains no simulated endpoint presented
-as a real native operation. It cannot format a drive or launch `/opt` code on
-the workstation. `TargetWorker` is target-side source for a future authenticated
-seed, not an already available native Linux-shell API. The firmware matrix in
+Typed HTTP schemas, authenticated seed handoff, pinned offline closure and the
+full GUI stage adapter are implemented with source/fixture proof. **Hardware
+acceptance and production provisioning are absent.** Choosing a bundle folder
+supplies no trust keys: app-provisioned authority, a signed v2 seed, standard
+runtime capsule and exact model/build/operation acceptance are required. The
+complete bundle is verified before USB confirmation. No `/opt` code runs on
+the workstation. The firmware matrix in
 separate PR #64 is not included in this branch; its later exact-tuple adapter
 must not infer support from build/version prefixes.
 
@@ -71,7 +73,8 @@ python desktop/packaging/build.py --output app-dist
 
 The router password/session are memory-only. Source input is hidden, validated by
 the common importer, retained in memory for the current attempt and re-entered
-after a desktop restart if still needed. Python cannot promise memory zeroization.
+after a desktop restart if still needed. An already accepted pending runtime job
+is queried without reposting its source. Python cannot promise memory zeroization.
 The target keeps only protected source/bindings through existing subscription
 owners. Router admin credentials never become a panel password or a USB file.
 There is no telemetry, cloud relay, command console or raw native passthrough.
@@ -97,11 +100,16 @@ Checkpoint/inventory/receipts are private and must never be attached to a public
 issue. Public reports contain only fixed stage/result fields.
 
 Cancel stops at a safe stage boundary. A disconnection does not cancel a target
-job. Resume queries its durable outcome and verifies current target/USB/network
-state; absent/unknown/running results do not authorize replay. The same format
+job. Reads reconnect automatically and re-prove identity; transport never replays
+a POST. A new process requires ordinary login. Resume queries durable outcome
+and current target/USB/network state; running jobs are polled, absent/unknown
+results do not authorize replay. The same format
 is never blindly submitted again. Changed router, USB, mount, firmware or failed
 normal networking prevents further writes. Existing RouterKit/Entware/`/opt`
 is a read-only update/resume handoff and is never an erasing reset.
+After upload an address change requires re-enrollment review; automatic address
+rebinding is unavailable. A native TLS completion receipt lets a new window
+finish the saved handoff after seed retirement without reopening enrollment.
 
 Formatting is irreversible; a saved router configuration cannot restore erased
 USB data. Component additions, format, runtime install, adoption and native
@@ -113,7 +121,9 @@ requires explicit recovery review, not an automatic whole-config restoration.
 `tests/installer` exercises actual Qt controls and sockets, common source
 selection and a separate worker process, native plan/readback/save, private
 receipts, cancellation, mismatched targets/mounts, component no-op and fresh
-process continuation after a lost format response. CI separately launches the
+process continuation after format. The native/seed TLS lab covers eight lost
+responses, Qt cancel/restart during a pending job and handoff to real panel assets
+over validated TLS after seed retirement. CI separately launches the
 packaged public window. Existing tests retain artifact/signature/version/archive,
 runtime/install/health, adopted recovery, native and HTTPS panel coverage.
 See the [architecture](architecture/desktop-installer.md) for precise boundaries.

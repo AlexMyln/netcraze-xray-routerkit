@@ -1,6 +1,7 @@
 """Certificate binding via the authenticated native TLS connection, never TOFU."""
 import re
 import ssl
+import hashlib
 
 from routerkit_seed import load, SeedError
 from .errors import require, InstallError
@@ -13,6 +14,7 @@ class SeedChannel:
         parent = native_api.channel
         status, _, data = parent._exchange("GET", "/ci/" + uuid + ":/etc/routerkit-seed/service/enrollment.json",
                                            None, "application/json", 16384)
+        require(status != 404, "SEED_NOT_READY")
         native_api._status(status)
         try:
             value = load(data)
@@ -28,34 +30,50 @@ class SeedChannel:
         self.wire.cookie, self.wire.authenticated = "", True
         self.token = value["token"]
         self.binding = {"target": exact, "volume": uuid}
+        self.certificate_sha256 = hashlib.sha256(ssl.PEM_cert_to_DER_cert(value['certificate'])).hexdigest()
 
     def close(self):
         self.token = None
         self.wire.close()
 
-    def job(self, identifier, request=None):
+    def request(self, method, path, request=None):
         from routerkit_seed import encode
+        require((method == 'GET' and path == '/v1/observe')
+                or method in ('GET', 'POST') and re.fullmatch(r'/v1/jobs/[a-f0-9]{32}', path)
+                or method == 'POST' and re.fullmatch(r'/v1/complete/[a-f0-9]{32}', path), 'SEED_JOB_REJECTED')
+        require(self.token is not None, "SEED_AUTH_REQUIRED")
+        status, headers, data = self.wire._exchange(method, path, encode(request) if request is not None else
+            (b"" if method == "POST" else None), "application/json", 1024 * 1024, authorization="Bearer " + self.token)
+        require(headers.get("content-type") == "application/json", "SEED_RECEIPT_INVALID")
+        try:
+            value = load(data)
+        except SeedError:
+            raise InstallError("SEED_RECEIPT_INVALID") from None
+        if status != 200:
+            code = value.get("result") if isinstance(value, dict) else None
+            raise InstallError(code if isinstance(code, str) else "SEED_JOB_REVIEW_REQUIRED")
+        return value
+
+    def job(self, identifier, request=None):
         require(isinstance(identifier, str) and re.fullmatch(r"[a-f0-9]{32}", identifier)
                 and self.token is not None, "SEED_JOB_REJECTED")
         if request is not None:
             require(isinstance(request, dict) and set(request) == {"action", "params"}
-                    and request["action"] in ("runtime", "native", "panel")
+                    and request["action"] in ("runtime", "native", "panel", "verify")
                     and isinstance(request["params"], dict), "SEED_JOB_REJECTED")
         try:
-            status, headers, data = self.wire._exchange("POST" if request is not None else "GET",
-                "/v1/jobs/" + identifier, encode(request) if request is not None else None,
-                "application/json", 1024 * 1024, authorization="Bearer " + self.token)
-            require(status == 200 and headers.get("content-type") == "application/json", "SEED_JOB_REVIEW_REQUIRED")
-            value = load(data)
+            value = self.request("POST" if request is not None else "GET", "/v1/jobs/" + identifier, request)
             require(isinstance(value, dict) and value.get("id") == identifier
-                    and value.get("state") in ("accepted", "running", "unknown", "recovery", "done"), "SEED_RECEIPT_INVALID")
+                    and value.get("state") in ("accepted", "queued", "running", "unknown", "recovery", "done"), "SEED_RECEIPT_INVALID")
             return value
         except SeedError:
             raise InstallError("SEED_RECEIPT_INVALID") from None
 
-    def complete(self):
+    def observe(self):
+        return self.request("GET", "/v1/observe")
+
+    def complete(self, identifier):
         require(self.token is not None, "SEED_AUTH_REQUIRED")
-        status, _, data = self.wire._exchange("POST", "/v1/complete", b"", "application/json", 16384,
-                                            authorization="Bearer " + self.token)
-        require(status == 200 and load(data) == {"state": "complete"}, "SEED_HANDOFF_REVIEW_REQUIRED")
+        require(isinstance(identifier, str) and re.fullmatch(r"[a-f0-9]{32}", identifier), "SEED_JOB_REJECTED")
+        require(self.request("POST", "/v1/complete/" + identifier) == {"state": "complete"}, "SEED_HANDOFF_REVIEW_REQUIRED")
         self.close()
