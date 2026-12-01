@@ -75,8 +75,13 @@ nonblocking flock. Перед каждым write проверяется backing 
 subscription lock inode: старые workers тоже исключают update. Текущие install,
 bootstrap, routing, subscription и autostart используют его. Вложенные helpers
 одного процесса допустимы; публичного skip-lock/env bypass или inherited-FD
-исключения нет. Raw service вызывается owning helper под lock, без вложенного CLI
-deadlock. Pending journal блокирует другие writers.
+исключения нет.
+После recovery/проверки generation subscription dispatch исполняет внутреннюю
+реализацию напрямую, завершая цепочку CLI/worker. Enable проверяет copied bundle
+отдельным read-only helper в свежем процессе при сохранённом writer lock
+родителя. Recovery инспектирует старый accepted bundle через его существующий
+read-only API и не требует нового copied helper в before-tuple.
+Raw service вызывается owning helper под lock, без вложенного CLI deadlock. Pending journal блокирует другие writers.
 
 Blobs fsync предшествует journal. Каждая публикация создаёт exclusive private
 временный файл, сбрасывает content/mode, делает rename и fsync parent. Все blobs

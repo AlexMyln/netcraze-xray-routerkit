@@ -618,7 +618,14 @@ def dispatch(argv=None):
     # owning writer acquires it itself and refuses an outstanding journal.
     env = {"PATH": "/opt/sbin:/opt/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/opt", "PYTHONDONTWRITEBYTECODE": "1"}
     env.update({k: v for k, v in os.environ.items() if k.startswith("ROUTERKIT_")})
-    os.execve(str(root / "bin/python3"), [str(root / "bin/python3"), "-I", "-B", str(generation / "scripts/routerkit.py")] + argv, env)
+    # The public worker wrapper re-enters this recovery guard. Terminate a
+    # guarded subscription dispatch at its implementation, never at routerkit.py
+    # (which delegates to that same public wrapper).
+    entry = "routerkit.py"
+    if argv[:1] == ["subscription"]:
+        entry = "routerkit_subscription.py"
+        argv = argv[1:]
+    os.execve(str(root / "bin/python3"), [str(root / "bin/python3"), "-I", "-B", str(generation / "scripts" / entry)] + argv, env)
 
 def main():
     try:

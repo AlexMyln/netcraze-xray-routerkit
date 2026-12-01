@@ -81,6 +81,12 @@ mounted backing device. The lock is the existing subscription lock inode, so
 older subscription workers also exclude an update. Current install, bootstrap,
 routing, subscription and autostart writers share it. Same-process helpers nest;
 no public skip-lock/environment bypass or inherited-FD exception exists.
+After recovery and generation verification, subscription dispatch executes the
+internal implementation directly, terminating the CLI/worker chain. Enable
+inspects its copied bundle with a separate read-only helper in a fresh process
+while retaining the parent writer lock. Recovery inspects an older accepted
+bundle through its existing read-only API; it does not require the new copied
+helper to exist in that before-tuple.
 Raw service execution is private to the locked owning helper, preventing nested
 CLI deadlock. A pending journal blocks unrelated writers.
 

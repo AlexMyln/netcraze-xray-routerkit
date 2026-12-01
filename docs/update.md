@@ -14,7 +14,12 @@ adopt --device /dev/sda1 --yes` installs the frozen entrypoints from the reviewe
 source (replace the example partition with the explicitly identified USB target).
 Adoption requires current pinned Xray, compatible installed JSON and a verified
 running service. It is not a clean Xray installer; normal setup runs first.
-It records local version/sequence zero until a signed package is accepted.
+It records local version/sequence zero until a signed package is accepted. Adoption
+verifies the pinned ZIP hash/extraction and compares its Xray binary hash with
+the installed executable before publishing active state or entrypoints. Exact
+version/banner alone is insufficient; a different binary returns
+`INSTALLED_XRAY_ARTIFACT_MISMATCH`. Use `--xray-archive` for a prestaged pinned
+ZIP with the same checks. This proof does not replace or restart the service.
 Prerequisites include trusted Entware Python, curl, opkg and OpenSSL with Ed25519
 `pkeyutl -rawin` support. Install these separately; the updater does not replace
 its interpreter or silently install packages during a transaction.

@@ -52,6 +52,9 @@ def main():
                 raise ValueError("scheduler")
             bundle = root / "lib/routerkit/subscription"
             if (bundle / "routerkit-subscription.py").exists():
+                # Recovery may have restored a pre-adoption worker bundle that
+                # predates the copied checker. Import its existing read-only API;
+                # never require a new helper in the accepted before-tuple.
                 run([str(root / "bin/python3"), "-I", "-B", "-c",
                     "import sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]);import routerkit_subscription as s;s.inspect(Path(sys.argv[2]))",
                     str(bundle), str(root)], 15)

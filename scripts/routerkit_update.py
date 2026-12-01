@@ -309,7 +309,23 @@ def installed_entrypoints(root):
     if c.read(root / "etc/init.d/S23xray-direct")[0] != c.S23:
         raise c.ControlError("ENTRYPOINT_ADOPTION_REQUIRED", 1)
 
-def adopt(root, repo, *, device, runtime=None):
+def acquire_xray(value, directory, *, archive=None):
+    """Use the same pinned archive/extraction gate for adoption and apply."""
+    artifact = value["xray"]["artifacts"]["linux-arm64"]
+    candidate_archive = directory / "xray.zip"
+    if archive:
+        candidate_archive.write_bytes(c.read(archive)[0])
+        candidate_archive.chmod(0o600)
+    else:
+        download_pinned_archive(artifact["download_url"], candidate_archive, expected_url=artifact["download_url"])
+    if c.digest(c.read(candidate_archive)[0]) != artifact["sha256"]:
+        raise c.ControlError("XRAY_HASH_INVALID", 1)
+    binary = directory / "xray"
+    extract_xray_candidate(candidate_archive, binary)
+    return binary
+
+
+def adopt(root, repo, *, device, runtime=None, archive=None):
     runtime = runtime or Runtime()
     storage = runtime.guard(root)
     if storage["device"] != device:
@@ -346,6 +362,10 @@ def adopt(root, repo, *, device, runtime=None):
             if c.read(root / "etc/init.d/S23xray-direct")[0] not in (c.S23, c.read(repo / "templates/S23xray-direct")[0]):
                 raise c.ControlError("INIT_TEMPLATE_HANDOFF", 1)
             runtime.version(root / "sbin/xray", meta["xray"]["upstream"]["release_tag"][1:], root)
+            pinned = acquire_xray(meta, base, archive=archive)
+            installed_hash = c.digest(c.read(root / "sbin/xray")[0])
+            if installed_hash != c.digest(c.read(pinned)[0]):
+                raise c.ControlError("INSTALLED_XRAY_ARTIFACT_MISMATCH", 1)
             with tempfile.TemporaryDirectory(prefix="routerkit-config-") as config_tmp:
                 config = Path(config_tmp)
                 for p in (root / "etc/xray/configs").iterdir():
@@ -360,12 +380,14 @@ def adopt(root, repo, *, device, runtime=None):
                 if accepted["release"] != identity:
                     raise c.ControlError("ALREADY_ADOPTED", 1)
             accepted = {"schema": 1, "release": identity, "files": meta["files"], "sequence": 0,
-                        "version": "0.0.0", "storage": storage, "binary_sha256": c.digest(c.read(root / "sbin/xray")[0]),
+                        "version": "0.0.0", "storage": storage, "binary_sha256": installed_hash,
                         "provenance": provenance(meta)}
             for name, expected in (("etc/init.d/S00routerkit-recover", c.BOOT), ("bin/routerkit", c.CLI)):
                 item = c.optional(root / name)
                 if item and item[0] != expected:
                     raise c.ControlError("ENTRYPOINT_CONFLICT", 1)
+            if c.digest(c.read(root / "sbin/xray")[0]) != installed_hash:
+                raise c.ControlError("BINARY_DRIFT", 1)
             for path, data, mode in ((seed, seed_data, 0o600), (root / c.ACTIVE, c.encode(accepted), 0o600)):
                 c.mkdir(root, path.parent)
                 c.publish(root, path, data, mode)
@@ -413,18 +435,7 @@ def apply(root, value, staged, *, archive=None, runtime=None, verified_trust=Non
                 if name.startswith("etc/xray/configs/") and item:
                     (conf / Path(name).name).write_bytes(item[0])
                     (conf / Path(name).name).chmod(item[1])
-            artifact = value["xray"]["artifacts"]["linux-arm64"]
-            candidate_archive = base / "xray.zip"
-            if archive:
-                data = c.read(archive)[0]
-                candidate_archive.write_bytes(data)
-                candidate_archive.chmod(0o600)
-            else:
-                download_pinned_archive(artifact["download_url"], candidate_archive, expected_url=artifact["download_url"])
-            if c.digest(c.read(candidate_archive)[0]) != artifact["sha256"]:
-                raise c.ControlError("XRAY_HASH_INVALID", 1)
-            binary = base / "xray"
-            extract_xray_candidate(candidate_archive, binary)
+            binary = acquire_xray(value, base, archive=archive)
             runtime.version(binary, value["xray"]["upstream"]["release_tag"][1:], root)
             c.verify_tree(staged, value["files"])
             runtime.validate(root, staged, binary, conf)
@@ -518,7 +529,8 @@ def main(argv=None):
         if args.mode == "adopt":
             if not args.device:
                 raise c.ControlError("USB_TARGET_SELECTION_REQUIRED", 2)
-            result = adopt(root, Path(__file__).resolve().parents[1], device=args.device)
+            result = adopt(root, Path(__file__).resolve().parents[1], device=args.device,
+                           archive=Path(args.xray_archive) if args.xray_archive else None)
         elif args.mode == "rollback":
             result = rollback(root)
         else:

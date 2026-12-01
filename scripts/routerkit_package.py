@@ -27,6 +27,7 @@ MAX_ENTRIES = 256
 # DER SubjectPublicKeyInfo, RFC 8410 Ed25519 AlgorithmIdentifier + 32-byte key.
 ED25519_SPKI = bytes.fromhex("302a300506032b6570032100")
 REQUIRED = {"scripts/routerkit.py", "scripts/routerkit_control.py", "scripts/routerkit_update.py",
+            "scripts/routerkit_subscription.py", "scripts/routerkit_subscription_check.py",
             "scripts/routerkit_update_candidate.py", "templates/S23xray-direct", "manifests/xray-artifacts.json"}
 
 def fail(code):

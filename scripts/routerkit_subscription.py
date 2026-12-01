@@ -23,6 +23,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from routerkit_autostart import AutostartPaths, verify_runtime
 from routerkit_runtime_config import RuntimeConfigError, profiles_from_document
 from routerkit_private_io import (
@@ -57,6 +60,7 @@ BUNDLE = (
     "routerkit_private_io.py", "routerkit_profile_source.py",
     "routerkit_profile_network.py", "routerkit_autostart.py", "routerkit_autostart_fd.py",
     "routerkit_runtime_config.py", "routerkit_control.py", "routerkit_mutation.py",
+    "routerkit_subscription_check.py",
 )
 
 
@@ -447,7 +451,10 @@ def enable(root, scripts):
             publish(bundle / name, data)
         if read(bundle / name) != data:
             raise SubscriptionError("Installed subscription worker verification failed.")
-    run_command([str(root / "bin/python3"), str(bundle / "routerkit-subscription.py"), "status"])
+    # Inspect the copied dependency closure in a fresh process. This helper is
+    # read-only: it must not enter recovery/writer dispatch under our flock.
+    run_command([str(root / "bin/python3"), "-I", "-B",
+                 str(bundle / "routerkit_subscription_check.py"), str(root)])
     if not path.parent.is_dir() or path.parent.is_symlink():
         raise SubscriptionError("Entware cron.d directory is missing or unsafe.")
     # cron.d is shared with other services; require no group/other write access.

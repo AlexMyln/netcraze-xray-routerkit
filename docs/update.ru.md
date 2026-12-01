@@ -14,7 +14,12 @@ update adopt --device /dev/sda1 --yes` устанавливает frozen entrypo
 reviewed source. Замените пример partition явно определённым внешним USB target.
 Adoption требует текущий pinned Xray, совместимый installed JSON и проверенный
 работающий runtime. Это не установка Xray с нуля: сначала выполняется обычный
-setup. До подписанного пакета записываются local version/sequence zero.
+setup. До подписанного пакета записываются local version/sequence zero. Adoption
+проверяет hash/extraction pinned ZIP и сравнивает hash извлечённого Xray с
+установленным executable до публикации active state/entrypoints. Одного exact
+version/banner недостаточно: другой binary даёт
+`INSTALLED_XRAY_ARTIFACT_MISMATCH`. `--xray-archive` принимает prestaged pinned
+ZIP с теми же gates. Эта проверка не заменяет и не перезапускает сервис.
 Нужны trusted Entware Python, curl, opkg и OpenSSL с Ed25519 `pkeyutl -rawin`.
 Prerequisites устанавливаются отдельно; updater не заменяет свой interpreter
 и не устанавливает пакеты скрыто внутри транзакции.

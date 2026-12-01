@@ -312,8 +312,19 @@ class PipelineTests(unittest.TestCase):
         (self.root / c.ACTIVE).unlink()
         shutil.rmtree(self.root / c.RELEASES)
         self.fixture.put("etc/init.d/S23xray-direct", (SCRIPTS.parent / "templates/S23xray-direct").read_bytes(), 0o644)
+        self.repo = self.root / "synthetic-reviewed-source"
+        for name in ("scripts", "templates", "manifests", "routing"):
+            shutil.copytree(SCRIPTS.parent / name, self.repo / name, ignore=shutil.ignore_patterns("__pycache__"))
+        self.accepted_archive = self.root / "synthetic-pinned.zip"
+        with zipfile.ZipFile(str(self.accepted_archive), "w") as archive:
+            archive.writestr("xray", b"accepted binary")
+        self.accepted_archive.chmod(0o600)
+        pin_path = self.repo / "manifests/xray-artifacts.json"
+        pin = c.decode(pin_path.read_bytes())
+        pin["artifacts"]["linux-arm64"]["sha256"] = c.digest(self.accepted_archive.read_bytes())
+        pin_path.write_bytes(c.encode(pin))
     def adopt(self):
-        return u.adopt(self.root, SCRIPTS.parent, device="/dev/sda1", runtime=self.runtime)
+        return u.adopt(self.root, self.repo, device="/dev/sda1", runtime=self.runtime, archive=self.accepted_archive)
     def candidate(self, sequence=1):
         base = self.root / "test-artifacts"
         base.mkdir(exist_ok=True)
@@ -340,6 +351,27 @@ class PipelineTests(unittest.TestCase):
             target.write_bytes(data)
             target.chmod(0o600)
         return meta, staged, archive
+    def test_adoption_binds_binary_hash_to_verified_pinned_archive(self):
+        self.assertEqual(self.adopt(), "UPDATED")
+        accepted, _ = c.active(self.root)
+        self.assertEqual(accepted["binary_sha256"], c.digest(b"accepted binary"))
+        self.assertEqual(accepted["provenance"]["xray_archive_sha256"], c.digest(self.accepted_archive.read_bytes()))
+
+    def test_exact_version_impostor_is_rejected_before_adoption_writes(self):
+        from routerkit_bootstrap_apply import ProcessResult
+        self.fixture.put("sbin/xray", b"different binary with matching version/banner", 0o755)
+        init = c.read(self.root / "etc/init.d/S23xray-direct")
+        with patch.object(self.runtime, "version", side_effect=u.Runtime().version) as version, \
+             patch.object(u, "run_bounded_process", return_value=ProcessResult(0, b"Xray 26.11.9 (Xray, Penetrates Everything.) synthetic", b"")), \
+             self.assertRaisesRegex(c.ControlError, "INSTALLED_XRAY_ARTIFACT_MISMATCH"):
+            self.adopt()
+        version.assert_called_once()
+        for name in (c.ACTIVE, "lib/routerkit/control-v1/routerkit_control.py", "etc/init.d/S00routerkit-recover", "bin/routerkit"):
+            self.assertFalse((self.root / name).exists(), name)
+        self.assertEqual(c.read(self.root / "etc/init.d/S23xray-direct"), init)
+        self.assertNotIn("stop", self.runtime.events)
+        self.assertNotIn("start", self.runtime.events)
+
     def test_adopt_update_noop_rollback_and_highwater(self):
         self.assertEqual(self.adopt(), "UPDATED")
         self.assertEqual(self.adopt(), "UNCHANGED")
