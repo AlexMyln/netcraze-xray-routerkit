@@ -42,14 +42,16 @@ jobs:
         run: python scripts/check_public_data.py
       - name: Windows core and real Qt interactions
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         env:
           PYTHONPATH: desktop;scripts
-        run: python -m unittest tests.installer.test_core tests.installer.test_native tests.installer.test_seed tests.installer.test_native_install tests.installer.test_seed_channel tests.installer.test_seed_service tests.installer.test_gui tests.installer.test_packaging -v
+        run: python -u desktop/packaging/test.py
       - name: Linux core and real Qt interactions under Xvfb
         if: runner.os == 'Linux'
+        timeout-minutes: 5
         env:
           PYTHONPATH: desktop:scripts
-        run: xvfb-run -a python -m unittest tests.installer.test_core tests.installer.test_native tests.installer.test_seed tests.installer.test_native_install tests.installer.test_seed_channel tests.installer.test_seed_service tests.installer.test_gui tests.installer.test_packaging -v
+        run: xvfb-run -a python -u desktop/packaging/test.py
       - name: Build and inspect artifact closure
         run: python desktop/packaging/build.py --output app-dist
       - name: Windows packaged window smoke

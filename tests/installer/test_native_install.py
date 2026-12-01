@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import ssl
+import socket
 import tempfile
 import threading
 import unittest
@@ -73,6 +74,9 @@ class NativeInstallTests(unittest.TestCase):
         key_path.chmod(0o600)
         test = self
         class Handler(BaseHTTPRequestHandler):
+            def setup(self):
+                self.request.settimeout(3)
+                super().setup()
             def log_message(self, *_):
                 pass
             def reply(self, value, raw=False):
@@ -130,7 +134,7 @@ class NativeInstallTests(unittest.TestCase):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(cert_path, key_path)
-        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True, do_handshake_on_connect=False)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.addCleanup(self.close)
@@ -251,6 +255,11 @@ class NativeInstallTests(unittest.TestCase):
         self.channel.scheme = "http"
         with self.assertRaisesRegex(InstallError, "SEED_NATIVE_HTTPS_REQUIRED"):
             self.format()
+
+    def test_idle_tcp_peer_cannot_block_tls_accept_or_other_operations(self):
+        idle = socket.create_connection(("127.0.0.1", self.server.server_port), timeout=3)
+        self.addCleanup(idle.close)
+        self.assertEqual(self.format()["volume"], VOLUME)
 
 
 if __name__ == "__main__":
