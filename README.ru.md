@@ -19,7 +19,7 @@ RouterKit устанавливает и обслуживает клиентск�
 | Обновление подписки | Отдельно включаемый HTTPS worker на роутере каждые два часа, с точными привязками по именам узлов |
 | Установка | Проверка полного неопубликованного candidate, публикация configs/init, start/restart Xray, проверка runtime, затем healthcheck |
 | Клиентский маршрут | Штатный Proxy → штатная policy → явно выбранный зарегистрированный клиент; одного SOCKS недостаточно |
-| Обновления | Package updater backend с подписью и durable tuple recovery; production channel/панель и новая аппаратная приёмка ещё отсутствуют |
+| Обновления | Package updater backend с подписью и durable tuple recovery; лёгкая HTTPS VPN/update панель в исходниках; production channel и новая аппаратная приёмка отсутствуют |
 
 [JSON-ввод и миграция](docs/json-profiles.ru.md) определяет full-config boundary, точные identity и экспорт установленного JSON за один переход. URI/text/Base64 и старый wizard удалены. Неподдерживаемые DNS/routing/proxy/file dependencies дают отказ; slots, loopback listeners и native bindings остаются под управлением RouterKit.
 
@@ -120,3 +120,5 @@ python3 scripts/validate_routerkit_platform_compatibility.py
 CI проверяет синтаксис, offline behavior и публичные данные. Отдельные compatibility tests сохраняют Python 3.8; полный suite выполняется в основном Python job. Hardware canary tools и исторические evidence перечислены в [документации](docs/README.ru.md).
 
 Лицензия MIT. См. [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- [Entware VPN / updates panel](docs/panel.ru.md)

@@ -73,3 +73,7 @@ Native операции используют protected snapshots, минимал
 - Более новые shared-scanner/config-install changes имеют offline/synthetic regression и CI evidence. Они не распространяют датированные hardware records на каждую ревизию, модель или прошивку.
 
 NetcrazeOS 5.1.5 — предварительная историческая нижняя граница будущей матрицы, а не заявление о поддержке всех следующих прошивок. Нужна проверенная комбинация model/build/operation. Актуализация каталога и новая аппаратная приёмка относятся к отдельному этапу.
+
+## Панель Entware
+
+[VPN/update панель](../panel.ru.md) использует общие CLI actions и прежние updater/native owners. HTTPS/auth, detached durable jobs, stable pre-import recovery dispatch и supervisor generation handoff реализованы в source с synthetic/browser evidence. Control-v1 не изменён. LAN доступ не требует cloud DNS; native remote HTTPS остаётся явным capability handoff.

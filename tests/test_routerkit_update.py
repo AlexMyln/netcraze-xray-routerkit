@@ -313,7 +313,7 @@ class PipelineTests(unittest.TestCase):
         shutil.rmtree(self.root / c.RELEASES)
         self.fixture.put("etc/init.d/S23xray-direct", (SCRIPTS.parent / "templates/S23xray-direct").read_bytes(), 0o644)
         self.repo = self.root / "synthetic-reviewed-source"
-        for name in ("scripts", "templates", "manifests", "routing"):
+        for name in ("scripts", "templates", "manifests", "routing", "assets"):
             shutil.copytree(SCRIPTS.parent / name, self.repo / name, ignore=shutil.ignore_patterns("__pycache__"))
         self.accepted_archive = self.root / "synthetic-pinned.zip"
         with zipfile.ZipFile(str(self.accepted_archive), "w") as archive:

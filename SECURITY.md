@@ -44,3 +44,14 @@ that an untracked attachment or a new support claim is safe to publish.
 ## Reporting
 
 Open a private security report or contact the maintainer before posting suspected secret exposure publicly.
+
+## Entware panel
+
+The panel is HTTPS-only on one explicit home address, with a separate hidden-input
+password, bounded sessions/CSRF/Host/Origin checks and no CORS, command console or
+raw configuration API. Client certificate trust is provisioned out of band; do not
+bypass browser warnings or publish the private key. Home setup makes no cloud,
+WAN, firewall or forwarding change. Native remote HTTPS is an explicit capability
+handoff, not an automatic UI fallback. Sessions, requests, native checkpoints and
+job receipts are private target state, outside public release assets. See the
+[panel contract](docs/architecture/panel.md) for limits and recovery boundaries.

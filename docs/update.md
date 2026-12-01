@@ -4,8 +4,8 @@
 
 `routerkit update check|plan|apply|status|rollback` now shares one deterministic
 package backend. It is source/CI functionality: no production trust key, signed
-channel or production package is published by this implementation. The light
-panel remains planned. `TRUST_NOT_CONFIGURED` is the honest default.
+channel or production package is published by this implementation. The [light VPN/update
+panel](panel.md) uses this same backend. `TRUST_NOT_CONFIGURED` is the honest default.
 
 ## Package update path
 
@@ -153,3 +153,5 @@ python3 scripts/routerkit.py subscription status
 Also verify selected-client native assignment, policy-reachable DNS/domain HTTPS and ordinary networking. Reboot proof requires an authorized real reboot and the complete recovery chain. Version output, curl/IP success or green offline tests alone cannot establish those gates.
 
 Keep the private checkpoint until the operator accepts the final state. Use [recovery](restore.md) for the correct layer; do not restore a whole startup configuration from a different model. A new hardware/firmware support claim requires its own model/build/operation evidence.
+
+The [VPN/update panel](panel.md) exposes the same transaction and honest unconfigured-channel state; its auth/access state is outside frozen tuple ABI 1.

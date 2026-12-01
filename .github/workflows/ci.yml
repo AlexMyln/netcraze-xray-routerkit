@@ -55,6 +55,7 @@ jobs:
           python3 -m py_compile scripts/routerkit_artifact_network.py
           python3 -m py_compile scripts/routerkit_bootstrap_apply.py
           python3 -m py_compile scripts/routerkit_control.py scripts/routerkit_mutation.py scripts/routerkit_package.py scripts/routerkit_update.py scripts/routerkit_update_candidate.py scripts/routerkit_subscription_check.py
+          python3 -m py_compile scripts/routerkit_home.py scripts/routerkit_home_native.py scripts/routerkit_panel.py scripts/routerkit_panel_boot.py
           python3 -m py_compile scripts/routerkit.py
           python3 -m py_compile scripts/routerkit-autostart.py
           python3 -m py_compile scripts/routerkit_autostart.py
@@ -216,3 +217,4 @@ jobs:
           python -m unittest tests.test_routerkit_artifact_network -v
           python -m unittest tests.test_check_public_data -v
           python -m unittest tests.test_routerkit_update tests.test_routerkit_subscription_dispatch -v
+          python -m unittest tests.test_routerkit_home tests.test_routerkit_panel tests.test_routerkit_panel_lifecycle -v

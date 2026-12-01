@@ -42,3 +42,5 @@ These are evidence records or development tools, not current blanket support cla
 - [Device interface research](research/device-discovery-interface.md) and [native policy research](research/netcraze-policy-interface.md).
 
 A static candidate, offline PASS, historical installation, target-side SOCKS probe and real selected-client acceptance prove different things. Carry their dates, model/build and limits into any support statement.
+
+- [Entware VPN / updates panel](panel.md)

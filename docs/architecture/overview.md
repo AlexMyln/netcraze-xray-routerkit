@@ -73,3 +73,7 @@ Native operations use protected snapshots, RouterKit's resolved minimal delta, r
 - The newer shared-scanner/config-install changes have offline/synthetic regression and CI evidence. Those checks do not extend the dated hardware records to every revision, model or firmware.
 
 NetcrazeOS 5.1.5 is the preliminary historical lower bound for a future matrix, not a declaration that every newer firmware is supported. Claims need a tested model/build/operation combination. Current catalog research and new router acceptance belong to a separate stage.
+
+## Entware panel
+
+The [VPN/update panel](../panel.md) uses common CLI actions and the existing updater/native owners. HTTPS/auth, detached durable jobs, stable pre-import recovery dispatch and supervisor generation handoff are implemented in source with synthetic/browser evidence. Control-v1 is unchanged. Local access needs no cloud DNS; native remote HTTPS remains an explicit capability handoff.

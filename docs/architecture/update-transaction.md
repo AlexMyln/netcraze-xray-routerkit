@@ -4,7 +4,7 @@
 
 This is source/CI functionality. No production release authority, trusted channel,
 package publication or new hardware/reboot acceptance is supplied by this change.
-The Entware panel and firmware matrix remain separate roadmap stages.
+The [Entware panel](../panel.md) uses this same backend and leaves control-v1 byte-identical. The firmware matrix remains a separate roadmap stage.
 
 ## Layout and trust
 
