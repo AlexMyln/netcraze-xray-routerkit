@@ -112,6 +112,8 @@ def provision_data(base, supplied, authority_path, installer):
         target = base / 'provisioning' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
+    copied = tooling.load_bundle(release_root=base, expected_authority=config)
+    tooling.require(copied.metadata == value.metadata and copied.data == value.data, 'PROVISION_INPUT_CHANGED')
     manifest = tooling.seed.load((base / 'install-bundle.json').read_bytes())
     metadata = value.metadata
     manifest.update(production_provisioned=True, native_write_contract=metadata['native_contract'],
@@ -119,7 +121,7 @@ def provision_data(base, supplied, authority_path, installer):
                     release_authority={'seed_key_id': metadata['key_id'], 'runtime_fingerprint': config['runtime_fingerprint']},
                     signed_package=tooling.seed.load(tooling.seed.members(value.data)['etc/routerkit-seed/capsule/release.json'][1])['package'])
     (base / 'install-bundle.json').write_bytes(tooling.seed.encode(manifest))
-    tooling.load_bundle(release_root=base)
+    tooling.load_bundle(release_root=base, expected_authority=config)
 
 
 def main():

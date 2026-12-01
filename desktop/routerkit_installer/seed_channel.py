@@ -4,6 +4,7 @@ import ssl
 import hashlib
 
 from routerkit_seed import load, SeedError
+from routerkit_first_install_protocol import public_error
 from .errors import require, InstallError
 from .native import Native
 
@@ -51,7 +52,7 @@ class SeedChannel:
             raise InstallError("SEED_RECEIPT_INVALID") from None
         if status != 200:
             code = value.get("result") if isinstance(value, dict) else None
-            raise InstallError(code if isinstance(code, str) else "SEED_JOB_REVIEW_REQUIRED")
+            raise InstallError(public_error(code))
         return value
 
     def job(self, identifier, request=None):

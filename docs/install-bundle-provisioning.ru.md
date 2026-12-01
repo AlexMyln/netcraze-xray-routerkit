@@ -57,6 +57,9 @@ python desktop/packaging/provision.py prepare \
 точные bytes существующего seed-purpose domain и canonical metadata. Request
 связывает source, hashes payload и независимого authority. Любое изменение требует
 нового request/signature.
+Независимый authority остаётся pinned при всех последующих reads. Builder
+повторно проверяет скопированный authority и exact verified metadata/archive до
+своего manifest: повторное чтение candidate не выбирает нового signer.
 
 Внешний signer после review подписывает точные bytes `signing-input.bin` обычным
 Ed25519 и возвращает только raw detached signature длиной 64 bytes. Digest,
@@ -83,6 +86,11 @@ private data root. Копируются только проверенные фи
 POSIX directories синхронизируются; автоматическое восстановление после отказа
 файловой системы/питания не обещается. CLI выводит fixed results/counts/public
 source commit, без raw inputs, private paths и traceback.
+
+Publish использует native exclusive same-volume rename/move, даже если пустой
+output появляется одновременно. Без поддержки platform/filesystem возвращается
+`PROVISION_ATOMIC_PUBLISH_UNAVAILABLE`; fallback с заменой каталога отсутствует.
+Windows junction/reparse input root отклоняется так же, как child links.
 
 В root находятся app manifest, public runtime, bootstrap source,
 `provisioning/seed-authority.json` и три фиксированных bundle-файла. Приватного

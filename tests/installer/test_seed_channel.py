@@ -9,6 +9,20 @@ from routerkit_installer.seed_channel import SeedChannel
 from .test_native_install import x509, VOLUME
 
 
+class SafeErrorsTests(unittest.TestCase):
+    def test_unknown_seed_response_cannot_echo_input_into_public_error(self):
+        channel = SeedChannel.__new__(SeedChannel)
+        channel.token = 'a' * 64
+        channel.wire = SimpleNamespace(_exchange=Mock())
+        for text in ('synthetic protected source body', 'A' * 64, 'BUSY\nsynthetic-private-value', {'raw': 'private'}):
+            channel.wire._exchange.return_value = 409, {'content-type': 'application/json'}, json.dumps({'result': text}).encode()
+            with self.assertRaisesRegex(InstallError, '^SEED_JOB_REVIEW_REQUIRED$'):
+                channel.observe()
+        channel.wire._exchange.return_value = 409, {'content-type': 'application/json'}, b'{"result":"BUSY"}'
+        with self.assertRaisesRegex(InstallError, '^BUSY$'):
+            channel.observe()
+
+
 @unittest.skipUnless(x509, "desktop pinned cryptography dependency")
 class EnrollmentTests(unittest.TestCase):
     def test_certificate_is_bound_to_authenticated_target_and_secret_stays_in_headers(self):

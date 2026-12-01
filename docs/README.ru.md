@@ -44,3 +44,4 @@
 Static candidate, offline PASS, историческая установка, SOCKS probe на роутере и реальная приёмка выбранного клиента доказывают разное. В заявлении о поддержке сохраняйте дату, модель/build и ограничения этих доказательств.
 
 - [Графический preview первой установки Windows/Linux (6.1)](desktop-installer.ru.md) и [архитектура](architecture/desktop-installer.ru.md).
+- [Offline provisioning комплекта](install-bundle-provisioning.ru.md) и [пакет ревью PR #65 для координатора](reviews/first-install-6.1.ru.md).

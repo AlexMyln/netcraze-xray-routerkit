@@ -133,6 +133,10 @@ class SeedTLSTests(unittest.TestCase):
             self.assertEqual(request("GET", "/v1/jobs/" + "b" * 32, extra={"Origin": "https://example.com"})[0], 403)
             self.assertEqual(request("GET", "/rci/parse")[0], 404)
             self.assertEqual(request("GET", "/v1/jobs/" + "b" * 32)[1]["state"], "unknown")
+            jobs.status.side_effect = self.c.ControlError('A' * 64, 1)
+            self.assertEqual(request('GET', '/v1/jobs/' + 'b' * 32),
+                             (409, {'result': 'SEED_JOB_REVIEW_REQUIRED'}))
+            jobs.status.side_effect = None
             value = json.dumps({"action": "runtime", "params": {"selection": "synthetic-secret"}}).encode()
             self.assertEqual(request("POST", "/v1/jobs/" + "b" * 32, body=value, extra={"Content-Type": "application/json"})[1]["state"], "accepted")
             self.assertEqual(request("POST", "/v1/complete/" + 'b' * 32, body=b"")[1], {"state": "complete"})

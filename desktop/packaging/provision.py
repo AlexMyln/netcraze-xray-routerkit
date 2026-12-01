@@ -6,6 +6,8 @@ pins, never keys from the chosen request/bundle. Outputs are private and atomic.
 """
 import argparse
 import contextlib
+import ctypes
+import errno
 import io
 import os
 from pathlib import Path
@@ -29,7 +31,9 @@ MAX_JSON = 128 * 1024
 
 def read(root, relative, bound=MAX_JSON):
     root = Path(root).absolute()
-    require(root.is_dir() and not root.is_symlink(), 'PROVISION_INPUT_INVALID')
+    root_info = root.lstat()
+    require(root.is_dir() and not root.is_symlink() and not getattr(root_info, 'st_file_attributes', 0) & 0x400,
+            'PROVISION_INPUT_INVALID')
     require(package.safe_relative(relative), 'PROVISION_INPUT_INVALID')
     path = root
     for part in relative.split('/'):
@@ -155,8 +159,39 @@ def output(destination):
             sync_directory(path)
         sync_directory(stage)
         require(not destination.exists() and not destination.is_symlink(), 'PROVISION_OUTPUT_EXISTS')
-        os.rename(stage, destination)
+        publish_directory(stage, destination)
         sync_directory(destination.parent)
+
+
+def publish_directory(source, destination):
+    """Atomic same-volume publication that cannot replace an arriving output."""
+    if os.name == 'nt':
+        move = ctypes.WinDLL('kernel32', use_last_error=True).MoveFileExW
+        move.argtypes = (ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32)
+        move.restype = ctypes.c_int
+        if move(str(source), str(destination), 0x8):  # WRITE_THROUGH, no REPLACE_EXISTING
+            return
+        error = ctypes.get_last_error()
+        require(error not in (80, 183) and not destination.exists(), 'PROVISION_OUTPUT_EXISTS')
+    elif sys.platform == 'darwin':
+        libc = ctypes.CDLL(None, use_errno=True)
+        function = getattr(libc, 'renamex_np', None)
+        require(function is not None, 'PROVISION_ATOMIC_PUBLISH_UNAVAILABLE')
+        function.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32)
+        function.restype = ctypes.c_int
+        if function(os.fsencode(source), os.fsencode(destination), 0x4) == 0:  # RENAME_EXCL
+            return
+        require(ctypes.get_errno() not in (errno.EEXIST, errno.ENOTEMPTY), 'PROVISION_OUTPUT_EXISTS')
+    elif sys.platform.startswith('linux'):
+        libc = ctypes.CDLL(None, use_errno=True)
+        function = getattr(libc, 'renameat2', None)
+        require(function is not None, 'PROVISION_ATOMIC_PUBLISH_UNAVAILABLE')
+        function.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+        function.restype = ctypes.c_int
+        if function(-100, os.fsencode(source), -100, os.fsencode(destination), 1) == 0:  # AT_FDCWD, NOREPLACE
+            return
+        require(ctypes.get_errno() not in (errno.EEXIST, errno.ENOTEMPTY), 'PROVISION_OUTPUT_EXISTS')
+    raise InstallError('PROVISION_ATOMIC_PUBLISH_UNAVAILABLE')
 
 
 def reconstruct(data, installer, manifest, public, bootstrap):
@@ -217,7 +252,7 @@ def verify(root, app_root, config, *, installer):
         if path.is_file():
             actual.add(path.relative_to(root).as_posix())
     require(actual == expected, 'INSTALL_BUNDLE_UNEXPECTED_CONTENT')
-    value = load_bundle(release_root=root)
+    value = load_bundle(release_root=root, expected_authority=config)
     reconstruct(value.data, installer, manifest, public, bootstrap)
     policy(value.metadata['native_contract'], value.metadata['acceptance'])
     ready = True

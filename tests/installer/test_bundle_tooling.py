@@ -96,6 +96,22 @@ class BundleToolingTests(unittest.TestCase):
             self.assemble()
         self.assertFalse((self.root / 'new-bundle').exists())
 
+    def test_independent_authority_stays_pinned_during_bundle_reread(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        replacement = Ed25519PrivateKey.generate()
+        changed = copy.deepcopy(self.config)
+        changed['keys']['ephemeral'] = replacement.public_key().public_bytes_raw().hex()
+        candidate = self.root / 'app'
+        original = provision.load_bundle
+        def swap(**kw):
+            (candidate / 'provisioning/seed-authority.json').write_bytes(seed.encode(changed))
+            encoded = (candidate / 'provisioning/bundle/seed.json').read_bytes()
+            (candidate / 'provisioning/bundle/seed.sig').write_bytes(replacement.sign(seed.DOMAIN + encoded))
+            return original(**kw)
+        with patch.object(provision, 'load_bundle', side_effect=swap):
+            with self.assertRaisesRegex(InstallError, 'INSTALL_AUTHORITY_MISMATCH'):
+                provision.verify(candidate, self.app, self.config, installer=self.installer)
+
     def test_no_synthetic_or_implicit_hardware_acceptance(self):
         row = {'target': self.contract['firmware'], 'operation': 'initialize-ext4', 'evidence': 'synthetic'}
         with self.assertRaisesRegex(InstallError, 'SEED_ACCEPTANCE_INVALID'):
@@ -171,6 +187,31 @@ class BundleToolingTests(unittest.TestCase):
         (destination / 'private.key').write_bytes(b'forbidden extra file')
         with self.assertRaisesRegex(InstallError, 'INSTALL_BUNDLE_UNEXPECTED_CONTENT'):
             provision.verify(destination, self.app, self.config, installer=self.installer)
+
+    def test_arriving_empty_directory_is_not_replaced_at_publish(self):
+        destination = self.root / 'arriving-output'
+        publish = provision.publish_directory
+        identities = []
+        def arrive(source, target):
+            target.mkdir(mode=0o700)
+            identities.append(target.stat().st_ino)
+            return publish(source, target)
+        with patch.object(provision, 'publish_directory', side_effect=arrive):
+            with self.assertRaisesRegex(InstallError, 'PROVISION_OUTPUT_EXISTS'):
+                self.prepare(destination=destination)
+        self.assertTrue(destination.is_dir())
+        self.assertEqual(list(destination.iterdir()), [])
+        self.assertEqual(destination.stat().st_ino, identities[0])
+        self.assertFalse(list(self.root.glob('.routerkit-provision-*')))
+
+    @unittest.skipUnless(os.name == 'nt', 'actual NTFS junction boundary')
+    def test_windows_junction_root_is_rejected(self):
+        import _winapi
+        junction = self.root / 'junction-app'
+        _winapi.CreateJunction(str(self.app), str(junction))
+        self.addCleanup(junction.rmdir)
+        with self.assertRaisesRegex(InstallError, 'PROVISION_INPUT_INVALID'):
+            self.prepare(app_root=junction)
 
     @unittest.skipIf(os.name == 'nt', 'POSIX symlinks; Windows tool rejects reparse attributes')
     def test_symlinked_input_does_not_publish_output(self):

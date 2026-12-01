@@ -337,13 +337,14 @@ class Wizard(QMainWindow):
                 if len(receipt['completed']) == len(STAGES):
                     return {'complete': self.engine.finalize(receipt)}
                 self.engine.guard(receipt)
-                return {"resume": receipt}
-            return {"discovered": self.engine.discover()}
+                result = {"resume": receipt}
+            else:
+                result = {"discovered": self.engine.discover()}
+            result['devices'] = self.transport.devices()
+            return result
         self.run_task(work, self.connected)
 
     def connected(self, result):
-        if 'complete' in result:
-            return self.finished(result['complete'])
         if result.get("result") == "NATIVE_WRITE_CONTRACT_REQUIRED":
             version = " · ".join(result["version"].values())
             self.error.setText("Вход выполнен. " + version + "\nЗапись закрыта: приложению нужен provisioned trust, подписанный seed/runtime комплект и точный принятый native-контракт. Источник ключей из выбранной папки не используется.")
@@ -352,6 +353,8 @@ class Wizard(QMainWindow):
             self.notice.setText("Синтетический стенд · оборудование не подключено\nПроверяется работа мастера, native/seed и общих owners; аппаратная приёмка отсутствует.")
         else:
             self.notice.setText("Подписанный комплект проверен. Каждая запись требует принятого exact native contract и свежего readback.")
+        if 'complete' in result:
+            return self.finished(result['complete'])
         if "resume" in result:
             if len(result["resume"]["completed"]) == len(STAGES):
                 return self.finished(self.engine.safe_report())
@@ -370,7 +373,7 @@ class Wizard(QMainWindow):
                     self.disks.addItem(text, disk["id"])
             self.pages.setCurrentIndex(1)
         self.devices.clear()
-        for device in self.transport.devices():
+        for device in result['devices']:
             item = QListWidgetItem(device["label"])
             item.setData(Qt.UserRole, device["id"])
             item.setCheckState(Qt.Unchecked)

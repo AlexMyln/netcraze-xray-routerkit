@@ -9,7 +9,7 @@ import time
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler
-from routerkit_first_install_protocol import encode
+from routerkit_first_install_protocol import encode, public_error
 
 def handler(jobs, config, deadline):
     class Handler(BaseHTTPRequestHandler):
@@ -87,8 +87,6 @@ def handler(jobs, config, deadline):
                     result = jobs.status(match[1])
                 return self.reply(200, result)
             except Exception as error:
-                code = getattr(error, "code", "FIRST_INSTALL_RECOVERY_REQUIRED")
-                if not isinstance(code, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{1,79}", code):
-                    code = "FIRST_INSTALL_RECOVERY_REQUIRED"
+                code = public_error(getattr(error, "code", "FIRST_INSTALL_RECOVERY_REQUIRED"))
                 return self.reply(409, {"result": code})
     return Handler

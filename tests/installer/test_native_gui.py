@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from .native_lab import NativeLab, USER, SECRET, x509, load_fixture
 from routerkit_installer.private import Store
@@ -119,8 +120,22 @@ class NativeGuiTests(unittest.TestCase):
         self.window.close()
         self.window = self.new_window()
         self.login(page=4)
+        self.assertIn('Синтетический стенд', self.window.notice.text())
         self.assertEqual(self.lab.mutations.count('format'), 1)
         self.assertEqual(self.lab.mutations.count('reboot'), 1)
+
+    def test_registered_client_read_is_off_gui_thread(self):
+        main = threading.get_ident()
+        reads = []
+        original = NativeStages.devices
+        def devices(adapter):
+            reads.append(threading.get_ident())
+            return original(adapter)
+        with patch.object(NativeStages, 'devices', devices):
+            self.login()
+        self.assertTrue(reads)
+        self.assertTrue(all(identifier != main for identifier in reads))
+        self.assertEqual(self.lab.mutations, [])
 
     def test_pending_seed_job_survives_cancel_and_window_restart_without_source_repost(self):
         release = threading.Event()

@@ -64,6 +64,10 @@ Preparation validates the complete inputs before writing. It emits `seed.json`,
 The last file is exactly the existing seed-purpose domain followed by canonical
 metadata bytes. The request binds the independent authority hash, source and
 every payload hash. Changing any of them requires a new request and signature.
+Verification keeps the independent authority pinned through all subsequent
+bundle reads. The builder checks copied authority and exact verified metadata/
+archive again before emitting its manifest; candidate re-reads cannot select a
+new signer.
 
 An external signer reviews the request, then signs the exact `signing-input.bin`
 bytes with ordinary Ed25519. It returns only a raw 64-byte detached signature.
@@ -90,6 +94,11 @@ overwritten: use `verify` to inspect it or choose a new output. Files are fsynce
 POSIX directories are synced. Filesystem/power-loss failures remain outside a
 promise of automatic recovery. CLI output contains fixed results/counts/public
 source commit, never raw input, private paths or tracebacks.
+
+Publication uses native exclusive same-volume rename/move, including if an empty
+output appears concurrently. If the platform/filesystem cannot provide it, the
+tool returns `PROVISION_ATOMIC_PUBLISH_UNAVAILABLE`; there is no replacing-rename
+fallback. Windows junction/reparse input roots are rejected as well as child links.
 
 The assembled root contains the app manifest, public runtime, bootstrap source
 and `provisioning/seed-authority.json` plus the three fixed bundle files. It

@@ -46,3 +46,4 @@ A static candidate, offline PASS, historical installation, target-side SOCKS pro
 - [Entware VPN / updates panel](panel.md)
 
 - [Windows/Linux graphical first-install preview (6.1)](desktop-installer.md) and [architecture](architecture/desktop-installer.md).
+- [Offline bundle provisioning](install-bundle-provisioning.md) and [PR #65 coordinator review packet](reviews/first-install-6.1.md).

@@ -25,12 +25,13 @@ def application_root():
     return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 
 
-def load_bundle(directory=None, *, release_root=None):
+def load_bundle(directory=None, *, release_root=None, expected_authority=None):
     root = Path(release_root) if release_root is not None else application_root()
     authority = root / "provisioning/seed-authority.json"
     require(authority.is_file(), "RELEASE_PROVISIONING_REQUIRED")
     try:
         config = load(read(authority, 16384))
+        require(expected_authority is None or config == expected_authority, 'INSTALL_AUTHORITY_MISMATCH')
         require(isinstance(config, dict) and set(config) == {"schema", "source_commit", "lock_sha256", "keys", "runtime_fingerprint"}
                 and config["schema"] == "routerkit.seed-authority.v1" and isinstance(config["keys"], dict), "INSTALL_AUTHORITY_INVALID")
         app = load(read(root / "install-bundle.json", 128 * 1024))
