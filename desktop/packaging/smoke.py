@@ -11,11 +11,18 @@ import subprocess
 import time
 
 
+def linux_close(window):
+    # xdotool windowclose is XDestroyWindow, which does not deliver Qt's
+    # normal close event. Alt-F4 goes through the test window manager instead.
+    subprocess.run(["xdotool", "windowactivate", "--sync", window], check=True, timeout=5)
+    subprocess.run(["xdotool", "key", "--clearmodifiers", "alt+F4"], check=True, timeout=5)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable")
     args = parser.parse_args()
-    # Xvfb alone has no window manager to deliver _NET_CLOSE_WINDOW. Use a
+    # Xvfb alone has no window manager to handle Alt-F4. Use a
     # real minimal WM so this proves normal Qt close, not SIGTERM/XKillClient.
     manager = None
     if os.name != "nt":
@@ -46,7 +53,7 @@ def main():
             user32.PostMessageW.argtypes = (ctypes.c_void_p, ctypes.c_uint32, ctypes.c_size_t, ctypes.c_ssize_t)
             user32.PostMessageW(window, 0x0010, 0, 0)
         else:
-            subprocess.run(["xdotool", "windowclose", result.stdout.decode().split()[0]], check=True)
+            linux_close(result.stdout.decode().split()[0])
         child.wait(timeout=10)
         if child.returncode != 0:
             raise RuntimeError("PACKAGED_GUI_UNCLEAN_CLOSE")

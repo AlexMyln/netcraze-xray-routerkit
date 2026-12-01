@@ -12,10 +12,19 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("installer_packaging", ROOT / "desktop/packaging/build.py")
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
+smoke_spec = importlib.util.spec_from_file_location("installer_smoke", ROOT / "desktop/packaging/smoke.py")
+smoke = importlib.util.module_from_spec(smoke_spec)
+smoke_spec.loader.exec_module(smoke)
 AVAILABLE = importlib.util.find_spec("PyInstaller") is not None
 
 
 class PayloadTests(unittest.TestCase):
+    def test_linux_close_uses_normal_window_manager_event(self):
+        with patch.object(smoke.subprocess, "run") as run:
+            smoke.linux_close("123")
+            self.assertEqual([call.args[0] for call in run.call_args_list], [
+                ["xdotool", "windowactivate", "--sync", "123"],
+                ["xdotool", "key", "--clearmodifiers", "alt+F4"]])
     def test_payload_names_exclude_private_and_operator_copy_inputs(self):
         for value in ("tests/installer/synthetic.py", "scripts/routerkit_home 2.py", "generated/03_inbounds.json", "desktop/receipt.json"):
             self.assertFalse(build.allowed(value))
