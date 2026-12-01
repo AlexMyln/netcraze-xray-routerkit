@@ -18,6 +18,13 @@ def linux_close(window):
     subprocess.run(["xdotool", "key", "--clearmodifiers", "alt+F4"], check=True, timeout=5)
 
 
+def linux_window(pid):
+    # Qt also creates an unmapped selection-owner helper with the application
+    # title. Only the visible window of this launched process is GUI evidence.
+    return subprocess.run(["xdotool", "search", "--all", "--onlyvisible", "--pid", str(pid),
+        "--name", "^RouterKit Installer$"], capture_output=True, timeout=3)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable")
@@ -41,7 +48,7 @@ def main():
                 window = user32.FindWindowW(None, "RouterKit Installer")
                 found = bool(window)
             else:
-                result = subprocess.run(["xdotool", "search", "--name", "^RouterKit Installer$"], capture_output=True, timeout=3)
+                result = linux_window(child.pid)
                 found = result.returncode == 0 and bool(result.stdout.strip())
             if found:
                 break

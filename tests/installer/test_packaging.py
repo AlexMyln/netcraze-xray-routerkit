@@ -25,6 +25,11 @@ class PayloadTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in run.call_args_list], [
                 ["xdotool", "windowactivate", "--sync", "123"],
                 ["xdotool", "key", "--clearmodifiers", "alt+F4"]])
+
+    def test_linux_window_excludes_hidden_qt_helper_and_binds_pid(self):
+        with patch.object(smoke.subprocess, "run") as run:
+            smoke.linux_window(123)
+            self.assertEqual(run.call_args.args[0], ["xdotool", "search", "--all", "--onlyvisible", "--pid", "123", "--name", "^RouterKit Installer$"])
     def test_payload_names_exclude_private_and_operator_copy_inputs(self):
         for value in ("tests/installer/synthetic.py", "scripts/routerkit_home 2.py", "generated/03_inbounds.json", "desktop/receipt.json"):
             self.assertFalse(build.allowed(value))
