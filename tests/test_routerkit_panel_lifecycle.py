@@ -2,10 +2,14 @@
 import contextlib
 import copy
 import importlib.util
+import http.client
 import json
 import os
 from pathlib import Path
 import shutil
+import shlex
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -147,6 +151,110 @@ class GenerationTests(unittest.TestCase):
         with self.fixture.recovery_adapter():
             self.assertEqual(update.rollback(self.root, self.fixture.runtime), 'ROLLED_BACK')
         self.assertEqual(self.fresh_dispatch()['generation'], 'A')
+
+class ServingGenerationTests(fixtures.PrivateRoot):
+    def test_real_supervisor_https_child_and_detached_update_survive_generation_handoff(self):
+        import routerkit_home as home
+        self.root = self.root.resolve()
+        runner = Path(__file__).with_name('panel_lifecycle_runner.py')
+        # Actual package code/assets, with distinct synthetic page markers.
+        records = []
+        for marker, sequence in (('A', 1), ('B', 2)):
+            with tempfile.TemporaryDirectory(prefix='routerkit-serving-generation-') as temporary:
+                source = Path(temporary)
+                files = {}
+                for folder in ('scripts', 'templates', 'manifests', 'routing', 'assets/panel'):
+                    for original in sorted((SCRIPTS.parent / folder).iterdir()):
+                        name = original.relative_to(SCRIPTS.parent).as_posix()
+                        if not package.allowed_content(name): continue
+                        data = original.read_bytes()
+                        if name == 'assets/panel/index.html': data += ('\n<!-- synthetic generation %s -->\n' % marker).encode()
+                        destination = source / name; destination.parent.mkdir(parents=True, exist_ok=True)
+                        destination.write_bytes(data); destination.chmod(0o600)
+                        files[name] = {'sha256': c.digest(data), 'size': len(data), 'mode': 0o600}
+                release, generation = update.stage_generation(self.root, source, files)
+            records.append({'schema': 1, 'release': release, 'files': files, 'sequence': sequence, 'version': '1.0.%d' % sequence,
+                            'storage': {'device': '/dev/synthetic', 'major': 8, 'minor': 1, 'filesystem_id': '01' * 16},
+                            'provenance': {'source_commit': 'a' * 40, 'package_sha256': 'b' * 64, 'xray_version': 'v1.0.0', 'xray_archive_sha256': 'c' * 64},
+                            'binary_sha256': c.digest(b'synthetic accepted binary')})
+        self.put(c.ACTIVE, records[0]); self.put('test-next-active.json', records[1])
+        self.put('sbin/xray', b'synthetic accepted binary', 0o755)
+        self.put('etc/init.d/S23xray-direct', c.S23, 0o644)
+        self.put('etc/xray/configs/03_inbounds.json', {'inbounds': []})
+        self.put('etc/xray/configs/04_outbounds.json', {'outbounds': []})
+        self.put('etc/xray/configs/05_routing.json', {'routing': {}})
+        c.mkdir(self.root, self.root / 'var/run')
+        for name in update.snapshot(self.root):
+            c.mkdir(self.root, (self.root / name).parent)
+        launcher = '#!/bin/sh\nexec %s -I -B %s %s "$@"\n' % tuple(shlex.quote(str(p)) for p in (sys.executable, runner, self.root))
+        self.put('bin/routerkit', launcher.encode(), 0o755)
+        with socket.socket() as reservation:
+            reservation.bind(('127.0.0.1', 0)); port = reservation.getsockname()[1]
+        directory = self.root / 'etc/routerkit/panel'; c.mkdir(self.root, directory)
+        subprocess.run([shutil.which('openssl'), 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', str(directory / 'server.key'), '-out', str(directory / 'server.crt')], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for path in directory.iterdir(): path.chmod(0o600)
+        origin = 'https://127.0.0.1:%d' % port
+        self.put(panel.CONFIG, {'schema': 1, 'bind': '127.0.0.1', 'port': port, 'origin': origin, 'password': panel.password_record(fixtures.PASSWORD), 'access': 'home'})
+        context = ssl.create_default_context(cafile=str(directory / 'server.crt'))
+        def request(method, path, body=None, headers=None):
+            connection = http.client.HTTPSConnection('127.0.0.1', port, context=context, timeout=1)
+            try:
+                values = {'Origin': origin, **(headers or {})}
+                if body is not None: values['Content-Type'] = 'application/json'
+                connection.request(method, path, json.dumps(body) if body is not None else None, values)
+                response = connection.getresponse()
+                return response.status, response.read(), dict(response.getheaders())
+            finally: connection.close()
+        def until(check, timeout=20):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                try:
+                    value = check()
+                    if value: return value
+                except (OSError, http.client.HTTPException, ValueError): pass
+                time.sleep(.05)
+            log = self.root / 'test-child.log'
+            diagnostic = log.read_text() if log.exists() else ''
+            # Only fixed failure codes, never raw helper output or private paths.
+            import re
+            codes = re.findall(r'\b[A-Z][A-Z_]{5,60}\b', diagnostic)
+            self.fail('Real supervisor/HTTPS generation handoff timed out: ' + ','.join(codes[-5:]))
+        supervisor = subprocess.Popen([sys.executable, '-I', '-B', str(runner), str(self.root), 'supervise'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        def stop():
+            self.put('test-finish-job', b'finish')
+            supervisor.terminate()
+            try: supervisor.wait(12)
+            except subprocess.TimeoutExpired: supervisor.kill(); supervisor.wait(5)
+        self.addCleanup(stop)
+        until(lambda: request('GET', '/')[0] == 200)
+        status, body, headers = request('POST', '/api/login', {'password': fixtures.PASSWORD})
+        self.assertEqual(status, 200)
+        cookie, csrf = headers['Set-Cookie'].split(';')[0], json.loads(body)['csrf']
+        auth = {'Cookie': cookie, 'X-CSRF-Token': csrf}
+        old = json.loads(request('GET', '/api/state', headers=auth)[1])
+        self.assertEqual(old['generation'], records[0]['release'])
+        identifier = 'd' * 32
+        status, _, _ = request('POST', '/api/jobs', {'request_id': identifier, 'action': 'update.apply', 'params': {'confirm': True}}, auth)
+        self.assertEqual(status, 202)  # request/connection ends while job runs
+        until(lambda: (self.root / 'test-worker-waiting.json').exists())
+        self.assertEqual(c.active(self.root)[0]['release'], records[1]['release'])
+        def new_state():
+            status, body, _ = request('GET', '/api/state', headers=auth)
+            value = json.loads(body)
+            return value if status == 200 and value.get('generation') == records[1]['release'] else None
+        new = until(new_state)
+        self.assertNotEqual(old['pid'], new['pid'])
+        with self.assertRaises(ProcessLookupError): os.kill(old['pid'], 0)
+        self.assertIn(b'synthetic generation B', request('GET', '/')[1])
+        self.assertEqual(request('GET', '/api/session', headers=auth)[0], 200)
+        status, body, _ = request('GET', '/api/jobs/' + identifier, headers=auth)
+        self.assertEqual(status, 200); self.assertEqual(json.loads(body)['state'], 'running')
+        worker = home.private_json(self.root, 'test-worker-waiting.json')['pid']
+        self.assertNotIn(worker, (old['pid'], new['pid'], supervisor.pid))
+        self.put('test-finish-job', b'finish')
+        result = until(lambda: (lambda value: value if value['state'] == 'complete' else None)(json.loads(request('GET', '/api/jobs/' + identifier, headers=auth)[1])))
+        self.assertEqual(result['result'], {'result': 'UPDATED'})
+        self.assertFalse((self.root / panel.JOBS / (identifier + '.request')).exists())
 
 if __name__ == '__main__':
     unittest.main()

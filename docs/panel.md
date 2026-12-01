@@ -64,6 +64,8 @@ supports start/stop/restart/status. Restarting it does not cancel a detached job
   UUIDs, Reality keys or source URLs. Both legacy `vnext` and flat JSON settings
   are accepted. Existing slot names, ports, extra fragments and local endpoint
   manifest remain unchanged. This UI does not add/remove slots implicitly.
+  Confirmation carries the exact inspection's opaque receipt. Another inspection
+  in any tab/session/CLI makes an older selection stale; read the source again.
 - Applying selection updates only the existing outbounds through the common
   staged subscription backend. Existing recurring sources require HTTPS input;
   exact identity bindings are preserved/rebound only by explicit selection.
@@ -128,6 +130,14 @@ their narrower own recovery contracts; Restore is not a universal last-click
 undo. A pre-panel rollback package produces `PANEL_PACKAGE_HANDOFF` before
 mutation; use a reviewed CLI maintenance handoff if intentionally retiring the
 panel. Unknown recovery/drift is preserved and fails closed.
+
+Import requires a verified running local runtime: start VPN first if stopped.
+Pre-journal refusal changes no config/source and never starts VPN. If the import
+worker dies, the live panel marks it interrupted without replaying apply and
+offers **Восстановить импорт** (Restore import). Explicit confirmation restores
+the previous profiles/source, restarts and verifies VPN, then enables ordinary
+actions. No SSH/manual journal removal is needed. GET performs no restoration;
+normal panel restart also recovers this journal before serving.
 
 ## Optional access from outside
 

@@ -22,6 +22,7 @@ window.addEventListener('storage', event => {
 const $ = id => document.getElementById(id);
 const state = {csrf: null, snapshot: null, busy: false, sourceKind: 'json', sourceNodes: null, update: null};
 const errors = {
+  SOURCE_RECOVERY_REQUIRED: 'Импорт был прерван. Восстановите прежние профили и источник, чтобы продолжить.',
   AUTH_REQUIRED: 'Войдите в панель, чтобы продолжить.', LOGIN_FAILED: 'Пароль не подошёл. Проверьте его и попробуйте ещё раз.',
   LOGIN_RATE_LIMIT: 'Слишком много попыток входа. Подождите минуту.', BUSY: 'RouterKit выполняет другую операцию. Подождите её завершения.',
   TRUST_NOT_CONFIGURED: 'Канал обновлений не настроен.', NATIVE_TRANSPORT_REQUIRED: 'Управление устройствами недоступно: нужен локальный транспорт ndmc.',
@@ -39,7 +40,8 @@ const errors = {
   INTERRUPTED_REVIEW_REQUIRED: 'Операция была прервана. Автоматического повтора не было; проверьте состояние.',
   GENERATION_CHANGED_REVIEW_REQUIRED: 'Версия изменилась, но финальный результат операции не подтверждён. Проверьте состояние.',
 };
-const results = {HEALTHY: 'Проверка пройдена: прямое подключение и все VPN-профили работают.', HEALTH_FAILED: 'Проверка выявила недоступное подключение. Проверьте профили и интернет.',
+const results = {
+  SOURCE_RECOVERED: 'Прежние профили и источник восстановлены. VPN проверен.',HEALTHY: 'Проверка пройдена: прямое подключение и все VPN-профили работают.', HEALTH_FAILED: 'Проверка выявила недоступное подключение. Проверьте профили и интернет.',
   RUNNING: 'VPN запущен и проверен.', STOPPED: 'VPN остановлен. Назначения устройств сохранены.', ASSIGNED: 'Выбранное устройство переведено на VPN. Изменение сохранено и проверено.',
   NORMAL_PATH_RESTORED: 'Для устройства восстановлен сохранённый обычный путь.', APPLIED: 'Изменения применены.', UPDATED: 'Профили обновлены.', UNCHANGED: 'Изменений нет.',
   ENABLE: 'Автообновление подписки включено.', DISABLE: 'Автообновление подписки выключено.', UPDATE_AVAILABLE: 'Доступно обновление.', APPLIED_UPDATE: 'Обновление завершено.', ROLLED_BACK: 'Предыдущая версия восстановлена.'};
@@ -58,11 +60,11 @@ async function api(path, body) {
   if (!response.ok) { if (value.result === 'AUTH_REQUIRED') showLogin(); throw new Error(value.result || 'OPERATION_FAILED'); }
   return value;
 }
-function report(error) { notice(errors[error.message] || (error.message === 'CONNECTION_RETRY' ? 'Панель временно недоступна. Если операция принята, она продолжит работу. Обновите страницу, чтобы узнать статус.' : 'Не удалось завершить операцию. Код: ' + error.message), true); }
+function report(error) { $('source-recover').hidden = error.message !== 'SOURCE_RECOVERY_REQUIRED'; notice(errors[error.message] || (error.message === 'CONNECTION_RETRY' ? 'Панель временно недоступна. Если операция принята, она продолжит работу. Обновите страницу, чтобы узнать статус.' : 'Не удалось завершить операцию. Код: ' + error.message), true); }
 function requestId() { const bytes = new Uint8Array(16); crypto.getRandomValues(bytes); return Array.from(bytes, x => x.toString(16).padStart(2, '0')).join(''); }
 function lock(busy) { state.busy = busy; for (const button of document.querySelectorAll('main button, dialog button')) if (button.id !== 'logout' && !button.hasAttribute('data-close') && !button.closest('#confirm-dialog')) button.disabled = busy; if (!busy) renderUpdate(); }
 async function confirm(title, message) { $('confirm-title').textContent = title; $('confirm-description').textContent = message; const dialog = $('confirm-dialog'); dialog.returnValue = ''; dialog.showModal(); return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once: true})); }
-async function refresh() { state.snapshot = await api('/api/state'); render(); }
+async function refresh() { state.snapshot = await api('/api/state'); $('source-recover').hidden = true; render(); }
 function render() {
   const s = state.snapshot;
   $('runtime-text').textContent = s.running ? 'VPN работает' : 'VPN не подтверждён'; $('runtime-dot').classList.toggle('good', s.running);
@@ -126,7 +128,7 @@ async function run(action, params = {}) {
   catch (error) { lock(false); if (error.message !== 'CONNECTION_RETRY') localStorage.removeItem('routerkit-job'); report(error); }
 }
 function routing(kind, value, add) { const params = {add_domains: [], remove_domains: [], add_services: [], remove_services: []}; params[(add ? 'add_' : 'remove_') + (kind === 'domain' ? 'domains' : 'services')] = [value]; return run('routing.change', params); }
-function openSource(kind) { state.sourceKind = kind; $('source-title').textContent = kind === 'json' ? 'Импорт JSON' : 'Защищённая подписка'; $('json-input').hidden = kind !== 'json'; $('https-input').hidden = kind !== 'https'; $('selection-form').hidden = true; $('source-form').hidden = false; $('source-url').value = ''; $('json-file').value = ''; $('source-dialog').showModal(); }
+function openSource(kind) { state.sourceNodes = null; state.sourceKind = kind; $('source-title').textContent = kind === 'json' ? 'Импорт JSON' : 'Защищённая подписка'; $('json-input').hidden = kind !== 'json'; $('https-input').hidden = kind !== 'https'; $('selection-form').hidden = true; $('source-form').hidden = false; $('source-url').value = ''; $('json-file').value = ''; $('source-dialog').showModal(); }
 function showSelection(value) {
   state.sourceNodes = value; state.sourceKind = value.kind || state.sourceKind;
   $('selections').replaceChildren(...value.slots.map(slot => { const box = document.createElement('div'), label = text('label', 'Профиль ' + slot.slot + ' · порт ' + slot.port), select = document.createElement('select'); select.dataset.slot = slot.slot; select.required = true; select.id = 'slot-' + slot.slot; label.htmlFor = select.id; select.append(option('', 'Выберите узел'), ...value.nodes.map(node => option(node.index, 'Узел ' + node.index + ' · ' + node.network + ' / ' + node.security))); box.append(label, select); return box; }));
@@ -136,6 +138,7 @@ function showSelection(value) {
 $('tab-vpn').addEventListener('click', () => tab('vpn')); $('tab-update').addEventListener('click', () => tab('update'));
 $('login-form').addEventListener('submit', async event => { event.preventDefault(); const password = $('password').value; $('password').value = ''; try { const result = await api('/api/login', {password}); state.csrf = result.csrf; showApp(); await refresh(); const pending = localStorage.getItem('routerkit-job'); if (pending) poll(pending); } catch (error) { report(error); } });
 $('logout').addEventListener('click', async () => { try { await api('/api/logout', {}); showLogin(); notice('Вы вышли из панели. Фоновая операция, если она запущена, продолжает работу.'); } catch (error) { report(error); } });
+$('source-recover').addEventListener('click', async () => { if (await confirm('Восстановить прерванный импорт?', 'Вернутся прежние профили и защищённый источник. VPN будет перезапущен и проверен. Прерванный импорт повторяться не будет.')) await run('source.recover', {confirm: true}); });
 $('refresh').addEventListener('click', () => refresh().catch(report));
 for (const button of document.querySelectorAll('[data-action]')) button.addEventListener('click', () => run(button.dataset.action));
 $('stop').addEventListener('click', async () => { if (await confirm('Остановить VPN?', 'Все устройства, назначенные на VPN-профили, потеряют этот путь до запуска Xray. Их назначения устройств сохранятся. Обычные устройства продолжат использовать свой путь.')) run('vpn.stop', {confirm: true}); });
@@ -144,7 +147,7 @@ $('restore').addEventListener('click', async () => { if (await confirm('Восс
 $('import').addEventListener('click', () => openSource('json')); $('subscription').addEventListener('click', () => openSource('https'));
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => button.closest('dialog').close());
 $('source-form').addEventListener('submit', async event => { event.preventDefault(); let source; if (state.sourceKind === 'json') { const file = $('json-file').files[0]; if (!file || file.size > 2000000) { notice('Выберите JSON-файл размером до 2 МБ.', true); return; } source = await file.text(); $('json-file').value = ''; } else { source = $('source-url').value; $('source-url').value = ''; } await run('source.inspect', {kind: state.sourceKind, source}); });
-$('selection-form').addEventListener('submit', async event => { event.preventDefault(); const selection = [...$('selections').querySelectorAll('select')].map(select => ({slot: Number(select.dataset.slot), choice: Number(select.value)})); if (new Set(selection.map(x => x.choice)).size !== selection.length) { notice('Для каждого профиля нужен отдельный узел.', true); return; } $('source-dialog').close(); await run('source.apply', {selection, confirm: true, enroll: state.sourceKind === 'https' && $('enroll').checked}); });
+$('selection-form').addEventListener('submit', async event => { event.preventDefault(); const selection = [...$('selections').querySelectorAll('select')].map(select => ({slot: Number(select.dataset.slot), choice: Number(select.value)})); if (new Set(selection.map(x => x.choice)).size !== selection.length) { notice('Для каждого профиля нужен отдельный узел.', true); return; } $('source-dialog').close(); await run('source.apply', {candidate_id: state.sourceNodes.candidate_id, selection, confirm: true, enroll: state.sourceKind === 'https' && $('enroll').checked}); });
 $('schedule-toggle').addEventListener('click', async () => { const enabled = state.snapshot.subscription.enabled; if (!enabled && !await confirm('Включить автообновление подписки?', 'RouterKit сначала проверит источник и профили, затем будет обновлять их каждые 2 часа.')) return; run(enabled ? 'subscription.disable' : 'subscription.enable', enabled ? {} : {confirm: true}); });
 $('domain-form').addEventListener('submit', async event => { event.preventDefault(); const value = $('domain').value.trim(); $('domain').value = ''; await routing('domain', value, true); });
 $('service-form').addEventListener('submit', async event => { event.preventDefault(); if ($('service').value) await routing('service', $('service').value, true); });

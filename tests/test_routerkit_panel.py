@@ -10,6 +10,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import signal
 import sys
 import tempfile
 import threading
@@ -53,7 +54,9 @@ class RequestTests(PrivateRoot):
         for request in ({'action': 'shell', 'params': {}}, {'action': 'vpn.start', 'params': {'path': '/tmp/x'}},
                         {'action': 'device.assign', 'params': {'device': MAC, 'slot': 1, 'confirm': True}},
                         {'action': 'update.apply', 'params': {'confirm': 1}},
-                        {'action': 'source.apply', 'params': {'selection': [{'slot': True, 'choice': 1}], 'confirm': True, 'enroll': False}},
+                        {'action': 'source.apply', 'params': {'candidate_id': 'a' * 32, 'selection': [{'slot': True, 'choice': 1}], 'confirm': True, 'enroll': False}},
+                        {'action': 'source.apply', 'params': {'selection': [{'slot': 1, 'choice': 1}], 'confirm': True, 'enroll': False}},
+                        {'action': 'source.apply', 'params': {'candidate_id': '../source', 'selection': [{'slot': 1, 'choice': 1}], 'confirm': True, 'enroll': False}},
                         {'action': 'source.inspect', 'params': {'kind': 'uri', 'source': 'removed'}}):
             self.error('REQUEST_REJECTED', lambda: home.validate_request(request))
     def test_confirmation_is_required_by_shared_cli_layer(self):
@@ -170,6 +173,12 @@ class JobTests(PrivateRoot):
 class FakeHome:
     def __init__(self, root):
         self.root = root
+        self.repo = root / 'generation'
+    def gate_locked(self):
+        record, path = c.active(self.root)
+        if path != self.repo:
+            raise c.ControlError('ACTIVE_GENERATION_REQUIRED')
+        return record, path
     def snapshot(self):
         return {'schema': 'synthetic', 'devices': [], 'running': True}
 
@@ -189,11 +198,15 @@ class HttpTests(PrivateRoot):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(str(self.cert), str(self.key))
         self.config = {'bind': '127.0.0.1', 'port': 0, 'origin': '', 'password': self.password}
-        self.server = panel.PanelServer(self.config, FakeHome(self.root), panel.Jobs(self.root, lambda _: None), tls_context=context)
+        backend = FakeHome(self.root)
+        self.put('sbin/xray', b'synthetic executable')
+        self.put(c.ACTIVE, {'release': 'synthetic'})
+        self.put('generation/entry.py', b'# synthetic generation')
+        self.active_mock = patch.object(c, 'active', return_value=({'release': 'synthetic'}, backend.repo))
+        self.active = self.active_mock.start(); self.addCleanup(self.active_mock.stop)
+        self.server = panel.PanelServer(self.config, backend, panel.Jobs(self.root, lambda _: None), tls_context=context)
         self.port = self.server.server_address[1]
         self.origin = self.config['origin'] = 'https://127.0.0.1:' + str(self.port)
-        self.active_patch = patch.object(c, 'active', return_value=({'release': 'synthetic'}, REPO))
-        self.active_patch.start(); self.addCleanup(self.active_patch.stop)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True); self.thread.start()
         self.addCleanup(self.close_server)
         self.client_context = ssl.create_default_context(cafile=str(self.cert))
@@ -269,8 +282,93 @@ class HttpTests(PrivateRoot):
         self.put(c.JOURNAL, {'untrusted': 'pending'})
         self.assertEqual(self.request('GET', '/')[0], 503)
         (self.root / c.JOURNAL).unlink()
-        with patch.object(c, 'active', return_value=({}, self.root / 'new-generation')):
-            self.assertEqual(self.request('GET', '/')[0], 503)
+        self.put(c.ACTIVE, {'release': 'new-generation'})
+        self.assertEqual(self.request('GET', '/')[0], 503)
+    def test_cheap_rejections_assets_login_and_poll_never_rehash_binary(self):
+        self.active.reset_mock()
+        self.assertEqual(self.request('GET', '/', headers={'Host': 'evil.example'})[0], 403)
+        self.assertEqual(self.request('POST', '/api/login', {}, {'Origin': 'https://evil.example'})[0], 403)
+        self.assertEqual(self.request('GET', '/api/state')[0], 401)
+        self.server.rate = [time.monotonic()] * 240
+        self.assertEqual(self.request('GET', '/')[0], 429)
+        self.server.rate = []
+        for path in ('/', '/app.js', '/style.css'):
+            self.assertEqual(self.request('GET', path)[0], 200)
+        self.login()
+        self.assertEqual(self.request('GET', '/api/session', headers={'Cookie': self.cookie})[0], 200)
+        self.active.assert_not_called()
+        self.assertEqual(self.request('GET', '/api/state', headers={'Cookie': self.cookie})[0], 200)
+        self.active.assert_called_once_with(self.root)
+    def test_metadata_guard_rejects_binary_write_even_with_restored_mtime(self):
+        path = self.root / 'sbin/xray'
+        old = path.stat()
+        path.write_bytes(b'synthetic executable changed')
+        os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+        self.active.reset_mock()
+        self.assertEqual(self.request('GET', '/')[0], 503)
+        self.active.assert_not_called()
+    def test_metadata_guard_rejects_added_generation_file(self):
+        self.put('generation/added.py', b'# unexpected')
+        self.assertEqual(self.request('GET', '/')[0], 503)
+    def test_killed_source_worker_with_live_daemon_has_terminal_receipt_and_explicit_recovery(self):
+        from tests.test_routerkit_home import SourceTests
+        import routerkit_subscription as subscription
+        fixture = SourceTests('test_profile_slots_follow_manifest_not_inbound_array_order')
+        fixture.setUp(); self.addCleanup(fixture.doCleanups)
+        for path in fixture.root.rglob('*'):
+            if path.is_file():
+                data, mode = c.read(path); self.put(str(path.relative_to(fixture.root)), data, mode)
+        backend = home.Home(self.root)
+        backend.repo = self.server.home.repo
+        backend.gate = backend.gate_locked = lambda: None  # relocated hardware fixture
+        backend.snapshot = lambda: {'schema': 'synthetic', 'running': True}
+        self.server.home = backend
+        candidate = backend.inspect_source({'kind': 'json', 'source': json.dumps(fixture.nodes)})
+        before = c.read(self.root / 'etc/xray/configs/04_outbounds.json')
+        processes = []
+        def launch(identifier):
+            processes.append(subprocess.Popen([sys.executable, '-I', '-B', str(Path(__file__).with_name('panel_lifecycle_runner.py')), str(self.root), 'source-worker', identifier], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        self.server.jobs.launch = launch
+        def cleanup():
+            for process in processes:
+                if process.poll() is None: process.kill()
+                process.wait(5)
+        self.addCleanup(cleanup)
+        self.login()
+        headers = {'Cookie': self.cookie, 'X-CSRF-Token': self.csrf}
+        request = {'request_id': 'e' * 32, 'action': 'source.apply', 'params': {'candidate_id': candidate['candidate_id'], 'selection': [{'slot': 1, 'choice': 2}, {'slot': 2, 'choice': 1}], 'confirm': True, 'enroll': False}}
+        self.assertEqual(self.request('POST', '/api/jobs', request, headers)[0], 202)
+        deadline = time.monotonic() + 5
+        while not (self.root / 'test-worker-waiting.json').exists() and time.monotonic() < deadline: time.sleep(.02)
+        self.assertTrue((self.root / 'var/lib/routerkit/panel/source-pending.json').exists())
+        self.assertNotEqual(c.read(self.root / 'etc/xray/configs/04_outbounds.json'), before)
+        os.kill(processes[0].pid, signal.SIGKILL); processes[0].wait(5)
+        workers = []
+        self.server.jobs.launch = lambda identifier: (workers.append(threading.Thread(target=self.server.jobs.run, args=(identifier, backend))), workers[-1].start())
+        with patch.object(c, 'epoch', side_effect=lambda pid: None if pid == processes[0].pid else (pid, 'synthetic', 1, 1)), patch.object(subscription, 'xray_test'), patch.object(subscription, 'restart') as restart, patch.object(subscription, 'verify'):
+            status, body, _ = self.request('GET', '/api/jobs/' + 'e' * 32, headers=headers)
+            self.assertEqual(status, 200); self.assertEqual(json.loads(body)['result']['result'], 'INTERRUPTED_REVIEW_REQUIRED')
+            status, body, _ = self.request('GET', '/api/state', headers=headers)
+            self.assertEqual(json.loads(body)['result'], 'SOURCE_RECOVERY_REQUIRED')
+            restart.assert_not_called()
+            recovery = {'request_id': 'f' * 32, 'action': 'source.recover', 'params': {'confirm': True}}
+            self.assertEqual(self.request('POST', '/api/jobs', recovery, headers)[0], 202)
+            for worker in workers: worker.join(5); self.assertFalse(worker.is_alive())
+            status, body, _ = self.request('GET', '/api/jobs/' + 'f' * 32, headers=headers)
+            self.assertEqual(json.loads(body)['result']['result'], 'SOURCE_RECOVERED')
+            restart.assert_called_once_with(self.root)
+        self.assertEqual(c.read(self.root / 'etc/xray/configs/04_outbounds.json'), before)
+        self.assertFalse((self.root / 'var/lib/routerkit/panel/source-pending.json').exists())
+        self.assertEqual(self.request('GET', '/api/state', headers=headers)[0], 200)
+        self.assertTrue(self.thread.is_alive())
+    def test_failed_precommit_staging_siblings_do_not_invalidate_active_daemon(self):
+        # Sibling release/candidate publication changes parent directory nlink,
+        # but leaves accepted active/tree/binary untouched after precommit failure.
+        self.put('candidate-example/staged.py', b'# unpublished candidate')
+        self.put('sibling-generation/entry.py', b'# retired unaccepted release')
+        self.assertEqual(self.request('GET', '/')[0], 200)
+        self.login()
+        self.assertEqual(self.request('GET', '/api/session', headers={'Cookie': self.cookie})[0], 200)
     def test_global_http_rate_limit_and_header_limit(self):
         self.server.rate = [time.monotonic()] * 240
         self.assertEqual(self.request('GET', '/')[0], 429)

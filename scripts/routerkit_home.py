@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import tempfile
 
 import routerkit_control as c
@@ -19,7 +20,8 @@ ACTIONS = {
     'update.rollback': {'confirm'}, 'subscription.refresh': set(),
     'subscription.enable': {'confirm'}, 'subscription.disable': set(),
     'source.inspect': {'kind', 'source'},
-    'source.apply': {'selection', 'confirm', 'enroll'},
+    'source.apply': {'candidate_id', 'selection', 'confirm', 'enroll'},
+    'source.recover': {'confirm'},
     'routing.change': {'add_domains', 'remove_domains', 'add_services', 'remove_services'},
     'device.assign': {'device', 'slot', 'confirm', 'normal_path'},
     'device.normal': {'device', 'confirm', 'normal_path'},
@@ -42,6 +44,8 @@ def validate_request(value):
     if action == 'source.inspect' and (params['kind'] not in ('json', 'https') or not isinstance(params['source'], str) or not 1 <= len(params['source'].encode()) <= MAX_BODY - 4096):
         reject()
     if action == 'source.apply':
+        if not isinstance(params['candidate_id'], str) or not re.fullmatch(r'[0-9a-f]{32}', params['candidate_id']):
+            reject()
         values = params['selection']
         if not isinstance(values, list) or not 1 <= len(values) <= 3 or any(not isinstance(v, dict) or set(v) != {'slot', 'choice'} or type(v['slot']) is not int or type(v['choice']) is not int or not 1 <= v['slot'] <= 3 or v['choice'] < 1 for v in values):
             reject()
@@ -101,12 +105,16 @@ class Home:
         c.require_target(self.root)
         with c.locked(self.root):
             c.recover(self.root)
-            record, path = c.active(self.root)
-            if c.require_target(self.root, record['storage']['device']) != record['storage']:
-                reject('STORAGE_IDENTITY_MISMATCH')
-            if path != self.repo:
-                reject('ACTIVE_GENERATION_REQUIRED')
-            return record, path
+            return self.gate_locked()
+
+    def gate_locked(self):
+        """Revalidate under the lock held through the action; never recover here."""
+        record, path = c.active(self.root)
+        if c.require_target(self.root, record['storage']['device']) != record['storage']:
+            reject('STORAGE_IDENTITY_MISMATCH')
+        if path != self.repo:
+            reject('ACTIVE_GENERATION_REQUIRED')
+        return record, path
 
     def profiles(self):
         profiles = profiles_from_document(private_json(self.root, 'etc/xray/configs/03_inbounds.json'))
@@ -167,12 +175,15 @@ class Home:
         source = params['source']
         payload = resolve_https_source(normalize_https_source_value(source)).payload if params['kind'] == 'https' else source
         nodes = parse_compatible_nodes(payload)
-        # A protected immutable selection candidate; responses reveal code-owned labels only.
+        # A fresh opaque receipt binds this selection to these exact private
+        # bytes and active snapshot. Another inspect invalidates the old receipt.
+        candidate_id = secrets.token_hex(16)
         put(self.root, 'var/lib/routerkit/panel/source-candidate.json', {
+            'candidate_id': candidate_id,
             'kind': params['kind'], 'source': source if params['kind'] == 'https' else None,
             'payload': payload, 'active_sha256': self.config_digest(),
         })
-        return {'result': 'SELECTION_REQUIRED', 'kind': params['kind'], 'nodes': [safe_node_summary(node, i + 1) for i, node in enumerate(nodes)],
+        return {'result': 'SELECTION_REQUIRED', 'candidate_id': candidate_id, 'kind': params['kind'], 'nodes': [safe_node_summary(node, i + 1) for i, node in enumerate(nodes)],
                 'slots': [{'slot': i + 1, 'port': p['port']} for i, p in enumerate(self.profiles())]}
 
     def config_digest(self):
@@ -181,10 +192,10 @@ class Home:
 
     def apply_source(self, params):
         from routerkit_profile_source import parse_compatible_nodes
-        from routerkit_subscription import active_snapshot, apply_update, make_bindings, SCHEMA, source_path, publish, encode, state_dir
+        from routerkit_subscription import active_snapshot, apply_update, make_bindings, SCHEMA, source_path, publish, encode, state_dir, verify
         from routerkit_xray import build_vless_outbound
         candidate = private_json(self.root, 'var/lib/routerkit/panel/source-candidate.json')
-        if not candidate or candidate['active_sha256'] != self.config_digest():
+        if not candidate or candidate.get('candidate_id') != params['candidate_id'] or candidate['active_sha256'] != self.config_digest():
             reject('SELECTION_STALE')
         profiles = self.profiles()
         choices = {v['slot']: v['choice'] for v in params['selection']}
@@ -214,6 +225,10 @@ class Home:
             source_value = {'schema': SCHEMA, 'url': candidate['source'], 'bindings': bindings}
         else:
             source_value = None
+        # Never start a deliberately stopped VPN on a failed import. Reuse the
+        # subscription owner's initial local-runtime check before our checkpoint
+        # or any source/config/directory publication.
+        verify(self.root, [p['port'] for p in profiles])
         # Durable coupled outbound/source checkpoint: after a crash never silently
         # refresh the new outbounds from stale identities. Other mutations are gated.
         path = self.root / 'var/lib/routerkit/panel/source-pending.json'
@@ -274,7 +289,12 @@ class Home:
         # All mutations run in one detached main-thread process. Nested library
         # writers use the same-process lock contract, no child CLI lock inheritance.
         with c.mutation(self.root):
-            self.recover_source()
+            self.gate_locked()
+            if action == 'source.recover':
+                self.recover_source()
+                return {'result': 'SOURCE_RECOVERED'}
+            from routerkit_mutation import require_source_consistent
+            require_source_consistent(self.root)
             if action.startswith('update.'):
                 # Reuse the authenticated updater without duplicating its authority.
                 import routerkit_update as update

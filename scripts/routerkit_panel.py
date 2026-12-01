@@ -167,6 +167,7 @@ class Jobs:
         identifier = body['request_id']
         fingerprint = c.digest(c.encode(request))
         with c.mutation(self.root):
+            self.reconcile()
             directory = self.root / JOBS
             c.mkdir(self.root, directory)
             existing = private_json(self.root, JOBS + '/' + identifier + '.json')
@@ -214,6 +215,18 @@ class Jobs:
         request = self.root / JOBS / (job_id + '.request')
         if request.exists():
             c.remove(self.root, request)
+
+    def poll(self, job_id):
+        # A dead worker must reach a terminal receipt even while the live daemon
+        # rejects active state reads pending explicit source recovery. A busy
+        # live writer remains pollable; never replay or recover an active job.
+        try:
+            with c.mutation(self.root):
+                self.reconcile()
+        except c.ControlError as exc:
+            if exc.code != 'BUSY':
+                raise
+        return self.read(job_id)
 
     def reconcile(self):
         """Never retry a mutation after unknown completion or power loss."""
@@ -277,12 +290,57 @@ class HeaderReader:
         return data
 
 
+class GenerationGuard:
+    """Pin one fully verified tree; subsequent HTTP checks only stat its files.
+
+    Metadata is captured before the owning full integrity check under the writer
+    lock and compared afterwards. ctime catches content writes even if mtime is
+    restored; directory metadata catches added/removed tree entries. Privileged
+    actions still run the full owning check under their own mutation lock.
+    """
+    def __init__(self, home):
+        self.root = home.root
+        with c.mutation(self.root):
+            self.paths = [self.root / c.ACTIVE, self.root / 'sbin/xray', home.repo]
+            for count, path in enumerate(home.repo.rglob('*')):
+                if count >= c.MAX_FILES * 4:
+                    fail('TREE_BOUND', 503)
+                self.paths.append(path)
+            # Parent identity/mode changes are unsafe, but unrelated mutable
+            # state can legitimately change their directory timestamps.
+            self.parents = set()
+            for path in self.paths:
+                self.parents.update(p for p in path.parents if p == self.root or self.root in p.parents)
+            self.before = self.metadata()
+            home.gate_locked()
+            self.check()
+
+    def metadata(self):
+        def stamp(path, parent=False):
+            m = path.lstat()
+            identity = (m.st_dev, m.st_ino, m.st_mode, m.st_uid, m.st_gid)
+            return identity if parent else identity + (m.st_nlink, m.st_size, m.st_mtime_ns, m.st_ctime_ns)
+        return ([stamp(p) for p in self.paths], {p: stamp(p, True) for p in self.parents})
+
+    def check(self):
+        if os.path.lexists(self.root / c.JOURNAL):
+            fail('RECOVERY_REQUIRED', 503)
+        try:
+            c.guard_mount(self.root)
+            if self.metadata() == self.before:
+                return
+        except (OSError, c.ControlError):
+            pass
+        fail('PANEL_RESTARTING', 503)
+
+
 class PanelServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
     request_queue_size = 8
     def __init__(self, config, home, jobs, *, tls_context):
         self.config, self.home, self.jobs = config, home, jobs
+        self.generation = GenerationGuard(home)
         self.auth = Auth(home.root, config['password'])
         self.slots = threading.BoundedSemaphore(8)
         self.rate_lock = threading.Lock()
@@ -389,12 +447,14 @@ class Handler(BaseHTTPRequestHandler):
         if '?' in self.path or '%' in self.path or '\\' in self.path or len(self.path) > 128:
             fail('PATH_REJECTED', 404)
         if method == 'GET' and self.path in ('/', '/app.js', '/style.css'):
+            self.server.generation.check()
             name = {'/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css'}[self.path]
             types = {'index.html': 'text/html; charset=utf-8', 'app.js': 'text/javascript; charset=utf-8', 'style.css': 'text/css; charset=utf-8'}
             data, _ = c.read(Path(__file__).resolve().parents[1] / 'assets/panel' / name, 256 * 1024)
             self.reply(200, data, content_type=types[name])
             return
         if method == 'POST' and self.path == '/api/login':
+            self.server.generation.check()
             body = self.body()
             if not isinstance(body, dict) or set(body) != {'password'}:
                 fail('REQUEST_REJECTED')
@@ -406,6 +466,7 @@ class Handler(BaseHTTPRequestHandler):
             tokens = self.headers.get_all('X-CSRF-Token') or []
             if len(tokens) != 1 or not hmac.compare_digest(tokens[0], csrf):
                 fail('CSRF_REJECTED', 403)
+        self.server.generation.check()
         if method == 'GET' and self.path == '/api/session':
             self.reply(200, {'csrf': csrf})
         elif method == 'POST' and self.path == '/api/logout':
@@ -416,24 +477,20 @@ class Handler(BaseHTTPRequestHandler):
         elif method == 'GET' and self.path == '/api/state':
             # Snapshot uses the same gate; serving itself holds no writer flock.
             with c.mutation(self.server.home.root):
+                self.server.home.gate_locked()
                 self.server.jobs.reconcile()
+                from routerkit_mutation import require_source_consistent
+                require_source_consistent(self.server.home.root)
                 value = self.server.home.snapshot()
             self.reply(200, value)
         elif method == 'GET' and self.path.startswith('/api/jobs/'):
-            self.reply(200, self.server.jobs.read(self.path[len('/api/jobs/') :]))
+            self.reply(200, self.server.jobs.poll(self.path[len('/api/jobs/') :]))
         elif method == 'POST' and self.path == '/api/jobs':
             self.reply(202, self.server.jobs.submit(self.body()))
         else:
             fail('ENDPOINT_NOT_FOUND', 404)
     def dispatch_request(self, method):
         try:
-            # Stable pre-import dispatch recovered before this server started;
-            # reject new actions while an update journal/active-generation drift
-            # exists. Do not recover underneath a live writer or stale imports.
-            if (self.server.home.root / c.JOURNAL).exists():
-                fail('RECOVERY_REQUIRED', 503)
-            if c.active(self.server.home.root)[1] != Path(__file__).resolve().parents[1]:
-                fail('PANEL_RESTARTING', 503)
             self.handle_api(method)
         except (BrokenPipeError, ConnectionResetError, socket.timeout):
             pass

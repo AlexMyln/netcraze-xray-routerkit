@@ -70,9 +70,15 @@ race its parent's lock. Workers use a new process session, claim once under the
 common lock and run in their main thread. Same-process library writers nest;
 no bypass flag or inherited-lock exception exists.
 
-The web daemon never holds the shared lock while serving. Concurrent static
-assets use read-only active-tree/journal checks; backend mutations acquire the
-common lock again and refuse a pending package journal. Consistent state reads
+The web daemon never holds the shared lock while serving. Under a short startup
+lock it captures file metadata, runs the full owning integrity/storage guard,
+and confirms unchanged metadata. Requests enforce throttle/Host/Origin/path
+checks first, then use bounded read-only metadata/journal checks, without reading
+the Xray binary or hashing the tree on every asset/login/poll. File ctime and
+active-tree directory metadata detect drift; parent directories outside that
+tree pin only identity/mode/owner (sibling staging is legitimate). Backend actions
+repeat the full active/storage guard under their action's common lock and refuse
+a pending package journal. Consistent state reads
 use a short bounded lock; BUSY is honest. A stale daemon rejects requests after
 active-generation change until the supervisor replaces it. The supervisor
 imports only the installed frozen control file before recovery, then starts a
@@ -90,6 +96,13 @@ Panel auth, sessions, jobs, native ordinary-path receipts, S80 mode and TLS
 identity persist outside the frozen package tuple. Package updates do not
 silently reset those states or replace control-v1.
 
+Source inspection returns a random opaque 128-bit `candidate_id`, bound to the
+exact protected payload and active-config snapshot. Apply requires that receipt
+and explicit slots/choices. A later inspection invalidates the earlier receipt,
+including from another tab/session/CLI; mismatches write nothing. No credential
+hash or source identity is exposed. The existing local-runtime verifier must
+pass before the coupled journal; a stopped VPN is never started by failed import.
+
 Explicit source rebinding additionally journals the previous/new outbound and
 source bytes before publication. Catchable failure/next panel startup restores
 the previous exact pair and verifies local runtime. An independent current
@@ -98,6 +111,13 @@ same-thread recovery context is internal, not an environment/CLI skip switch.
 The compatible copied worker comes from accepted adoption/package publication;
 a checkout refresh does not upgrade an older installed worker. This source
 journal is not a replacement for package tuple recovery or native checkpoint.
+Autostart enable/disable also enforce this exclusion under the common lock.
+If a source worker dies while the daemon stays alive, bounded job polling or
+submission marks its unknown completion terminal without replay. State reads
+remain blocked. The UI offers explicit confirmed `source.recover` to restore
+and verify the previous pair through the existing owner, then return to usable
+state; GET never restores config or restarts VPN. Normal daemon startup also
+recovers this journal before serving.
 
 Native transactions compose the existing planner/external verifier and only
 resolve ordinary-path restoration in the common native action module. The
@@ -114,6 +134,8 @@ adapters. Browser asset/interaction QA uses loopback HTTP to avoid changing
 browser/OS certificate trust. Production has no HTTP fallback or preview switch;
 separate real TLS HTTP tests verify its auth and request boundary. Tests cover
 fresh-process dispatch after commit, precommit/committed recovery and rollback,
+the real supervisor/HTTPS child handoff with a still-running detached tuple
+update job and persistent session/receipt, SIGKILL source recovery on a live daemon,
 private jobs after request lifetime, competing writers, safe error paths,
 source selection and selected native read-back/save/rollback. These are
 source/synthetic proofs, not router installation or a firmware matrix.

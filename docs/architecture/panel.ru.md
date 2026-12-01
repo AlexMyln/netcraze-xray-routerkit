@@ -69,9 +69,15 @@ request id. Повтор id возвращает ту же job; изменени
 lock и выполняется в main thread. Same-process library writers nest; bypass
 flag/inherited-lock exception нет.
 
-Во время обслуживания web daemon не удерживает shared lock. Одновременные
-static assets используют read-only active-tree/journal checks; mutations снова
-берут общий lock и отказываются при pending package journal. Consistent state
+Во время обслуживания web daemon не удерживает shared lock. При запуске под
+коротким lock он фиксирует metadata файлов, выполняет полный owning integrity/
+storage guard и подтверждает неизменность metadata. Сначала request проходит
+throttle/Host/Origin/path, затем bounded read-only metadata/journal guard без
+чтения Xray binary или hash всего дерева на каждый asset/login/poll. Ctime файлов
+и metadata директорий active tree обнаруживают drift; у родителей вне tree
+фиксируются только identity/mode/owner, поскольку sibling staging допустим.
+Backend повторяет полный active/storage guard под lock самого действия и
+отказывается при pending package journal. Consistent state
 read выполняется под ограниченным lock; BUSY честно возвращается. Старый daemon
 после смены generation отвергает requests до замены supervisor. Supervisor до
 recovery импортирует только installed frozen control и запускает свежий guarded
@@ -88,6 +94,13 @@ named handoff. Auth/sessions/jobs, native ordinary-path receipts, S80 mode и TL
 identity сохраняются вне frozen package tuple. Обновление не сбрасывает их и
 не заменяет control-v1.
 
+Source inspect возвращает случайный opaque 128-bit `candidate_id`, связанный с
+точными protected payload и active-config snapshot. Apply требует этот receipt
+и явные slots/choices. Следующий inspect инвалидирует прежний receipt, включая
+другую вкладку/session/CLI; mismatch не пишет state. Hash credentials/source
+identity не раскрываются. До coupled journal проходит прежний local-runtime
+verifier; failed import не запускает остановленный VPN.
+
 Явное source rebinding дополнительно journal-ит previous/new outbound и source
 bytes до публикации. Catchable failure/следующий panel startup восстанавливают
 прежнюю точную пару и проверяют local runtime. Независимый current writer/copied
@@ -96,6 +109,13 @@ recovery context внутренний, без environment/CLI skip switch. Со�
 worker поступает через accepted adoption/package publication; обновление checkout
 не обновляет уже скопированный worker. Этот journal не заменяет package tuple
 recovery или native checkpoint.
+Autostart enable/disable тоже проверяют exclusion под общим lock. Если source
+worker погиб, а daemon жив, bounded polling/submission переводит неизвестное
+завершение в terminal receipt без replay. State reads остаются заблокированы.
+UI предлагает явный подтверждённый `source.recover`: прежний owner возвращает
+точную пару и проверяет runtime, затем state снова доступен. GET не возвращает
+config и не перезапускает VPN. При обычном старте daemon journal также
+восстанавливается до обслуживания requests.
 
 Native transactions используют прежние planner/external verifier; общий native
 action module лишь добавляет восстановление ordinary path. Saved checkpoint,
@@ -111,7 +131,9 @@ Test-only preview вне package allowlist использует synthetic adapte
 QA assets/interactions идёт через loopback HTTP, без изменения доверия browser/OS
 сертификатам. В production нет HTTP fallback или preview switch. Отдельные
 настоящие TLS HTTP tests проверяют auth/request boundary. Проверяются fresh-process
-dispatch после commit, precommit/committed recovery/rollback, private jobs после
+dispatch после commit, precommit/committed recovery/rollback, реальная замена
+supervisor/HTTPS child с ещё работающей detached tuple-update job и сохранёнными
+session/receipt, SIGKILL source recovery при живом daemon, private jobs после
 HTTP lifetime, competing writers, safe errors, source selection, selected native
 read-back/save/rollback. Это source/synthetic proofs, не установка роутера и не
 firmware matrix.

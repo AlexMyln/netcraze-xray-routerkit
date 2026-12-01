@@ -168,9 +168,11 @@ class SourceTests(fixtures.PrivateRoot):
         self.put('etc/init.d/S23xray-direct', b'accepted disabled init', 0o644)
         self.put('etc/routerkit/routing-overrides.json', {'schema': 'routerkit.routing-overrides.v1', 'direct_services': [], 'direct_domains': ['example.org']})
     def inspect(self, kind='json', source=None):
-        return self.backend.inspect_source({'kind': kind, 'source': source or json.dumps(list(reversed(self.nodes)))})
+        result = self.backend.inspect_source({'kind': kind, 'source': source or json.dumps(list(reversed(self.nodes)))})
+        self.candidate_id = result['candidate_id']
+        return result
     def selection(self):
-        return {'selection': [{'slot': 1, 'choice': 2}, {'slot': 2, 'choice': 1}], 'confirm': True, 'enroll': False}
+        return {'candidate_id': self.candidate_id, 'selection': [{'slot': 1, 'choice': 2}, {'slot': 2, 'choice': 1}], 'confirm': True, 'enroll': False}
     def test_profile_slots_follow_manifest_not_inbound_array_order(self):
         generator = home.generator()
         self.put('etc/xray/configs/03_inbounds.json', generator.build_inbounds(list(reversed(self.profiles))))
@@ -186,7 +188,7 @@ class SourceTests(fixtures.PrivateRoot):
     def test_selection_preserves_slots_extras_direct_overrides_disabled_init(self):
         self.inspect()
         preserved = {name: c.read(self.root / name) for name in ('etc/xray/configs/03_inbounds.json', 'etc/xray/configs/99-extra.json', 'etc/routerkit/routing-overrides.json', 'etc/init.d/S23xray-direct')}
-        with patch.object(subscription, 'apply_update', return_value='unchanged') as apply:
+        with patch.object(subscription, 'verify'), patch.object(subscription, 'apply_update', return_value='unchanged') as apply:
             result = self.backend.apply_source(self.selection())
         self.assertEqual(result['result'], 'UNCHANGED')
         self.assertEqual(apply.call_args.args[3], [1082, 1083])
@@ -207,12 +209,43 @@ class SourceTests(fixtures.PrivateRoot):
             payload = json.dumps(self.nodes)
         with patch('routerkit_profile_network.resolve_https_source', return_value=Resolved()):
             self.inspect('https', 'https://subscription.example/source')
-        with patch.object(subscription, 'apply_update', return_value='updated'):
+        with patch.object(subscription, 'verify'), patch.object(subscription, 'apply_update', return_value='updated'):
             result = self.backend.apply_source({**self.selection(), 'enroll': True})
         source = subscription.load_source(self.root)
         self.assertEqual([binding['label'] for binding in source['bindings']], ['Second', 'First'])
         self.assertEqual(result['result'], 'UPDATED')
         self.assertFalse(subscription.cron_path(self.root).exists())
+    def test_interleaved_sessions_and_cli_selection_reject_previous_candidate_without_writes(self):
+        self.inspect()
+        old_selection = self.selection()
+        other = home.Home(self.root)
+        changed = copy.deepcopy(list(reversed(self.nodes)))
+        changed[1]['settings']['vnext'][0]['port'] = 1443
+        latest = other.inspect_source({'kind': 'json', 'source': json.dumps(changed)})
+        self.assertNotEqual(old_selection['candidate_id'], latest['candidate_id'])
+        before = {p.relative_to(self.root): c.read(p) for p in self.root.rglob('*') if p.is_file()}
+        # Both entry paths call the same validation/execute layer. Two instances
+        # represent independent tabs/CLI processes, sharing protected state only.
+        for backend in (self.backend, other):
+            with patch.object(backend, 'gate'), patch.object(backend, 'gate_locked'), patch.object(subscription, 'apply_update') as apply, patch.object(c, 'publish') as write, patch.object(subscription, 'publish') as source_write, patch.object(subscription, 'restart') as restart:
+                self.error('SELECTION_STALE', lambda: backend.execute({'action': 'source.apply', 'params': old_selection}))
+                apply.assert_not_called(); write.assert_not_called(); source_write.assert_not_called(); restart.assert_not_called()
+        self.assertEqual(before, {p.relative_to(self.root): c.read(p) for p in self.root.rglob('*') if p.is_file() and p.name != 'lock'})
+        with patch.object(subscription, 'verify'), patch.object(subscription, 'apply_update', return_value='updated') as apply:
+            other.apply_source({**old_selection, 'candidate_id': latest['candidate_id']})
+        self.assertEqual(apply.call_args.args[2]['outbounds'][0]['settings']['vnext'][0]['port'], 1443)
+
+    def test_stopped_runtime_real_initial_verify_fails_before_journal_or_writes(self):
+        self.inspect()
+        before = {p.relative_to(self.root): c.read(p) for p in self.root.rglob('*') if p.is_file()}
+        # Actual subscription.verify -> actual runtime verifier sees no PID.
+        # No mock of apply_update/verify can conceal a pre-write failure here.
+        with patch.object(subscription, 'restart') as restart, patch.object(subscription, 'run_command') as command, patch.object(c, 'publish') as write, patch.object(c, 'mkdir') as mkdir, patch.object(subscription, 'publish') as source_write:
+            with self.assertRaises(subscription.SubscriptionError):
+                self.backend.apply_source(self.selection())
+            restart.assert_not_called(); command.assert_not_called(); write.assert_not_called(); source_write.assert_not_called(); mkdir.assert_not_called()
+        self.assertEqual(before, {p.relative_to(self.root): c.read(p) for p in self.root.rglob('*') if p.is_file()})
+        self.assertFalse((self.root / 'var/lib/routerkit/panel/source-pending.json').exists())
     def test_source_crash_recovery_and_drift_fail_closed(self):
         before = c.read(self.root / 'etc/xray/configs/04_outbounds.json')[0].decode()
         after = before.replace('warning', 'error') + ' '
@@ -228,10 +261,28 @@ class SourceTests(fixtures.PrivateRoot):
         with mutation.source_transaction():
             subscription.disable(self.root)
         self.error('SOURCE_RECOVERY_REQUIRED', lambda: subscription.disable(self.root))
+    def test_pending_source_blocks_both_autostart_wrappers_under_common_lock(self):
+        import routerkit_autostart as autostart
+        self.put('var/lib/routerkit/panel/source-pending.json', {})
+        paths = autostart.AutostartPaths(self.root)
+        with patch.object(autostart, '_enable_autostart_locked') as enable, patch.object(autostart, '_disable_autostart_locked') as disable:
+            self.error('SOURCE_RECOVERY_REQUIRED', lambda: autostart.enable_autostart(paths))
+            self.error('SOURCE_RECOVERY_REQUIRED', lambda: autostart.disable_autostart(paths))
+            enable.assert_not_called(); disable.assert_not_called()
     def test_removed_text_inputs_rejected(self):
         for value in ('vless://removed', 'ZXhhbXBsZQ==', '{"inbounds":[]}'):
             with self.assertRaises(Exception):
                 self.backend.inspect_source({'kind': 'json', 'source': value})
+
+class GenerationRaceTests(fixtures.PrivateRoot):
+    def test_generation_switch_between_gate_and_mutation_rejects_stale_imports(self):
+        backend = home.Home(self.root)
+        storage = {'device': 'synthetic'}
+        record = {'storage': storage}
+        with patch.object(c, 'require_target', return_value=storage), patch.object(c, 'recover') as recover, patch.object(c, 'active', side_effect=[(record, backend.repo), (record, self.root / 'new-generation')]), patch.object(backend, 'inspect_source') as write, patch.object(backend, 'recover_source') as source_recovery:
+            self.error('ACTIVE_GENERATION_REQUIRED', lambda: backend.execute({'action': 'source.inspect', 'params': {'kind': 'json', 'source': '{}'}}))
+            write.assert_not_called(); source_recovery.assert_not_called()
+            recover.assert_called_once_with(self.root)
 
 if __name__ == '__main__':
     unittest.main()
