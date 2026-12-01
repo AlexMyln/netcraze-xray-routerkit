@@ -59,3 +59,5 @@ job receipts are private target state, outside public release assets. See the
 ## Desktop first-install preview
 
 The native Qt app has no public test, insecure, target/lock bypass or raw router command switch. Native auth/version diagnostics are the only real-router operations. Native writes require an independently proven exact firmware/capability/seed contract, absent in this preview. Passwords/sources stay out of argv/logs/telemetry and local receipts; protected target source bindings retain existing owners. No global CA or release authority is silently installed. Package contents exclude tests, keys, private receipts and generated configs; see [desktop trust/recovery](docs/architecture/desktop-installer.md).
+
+Native/seed source modules require purpose-separated Ed25519, explicit out-of-band trust and exact source/closure pins before delivery. The narrow first-run TLS service is distinct from Home/panel adoption and has a bounded enrollment lifetime, protected spool and no raw command/path API. Source/QEMU proof never authorizes a native write; see [native seed boundaries](docs/architecture/native-seed.md).

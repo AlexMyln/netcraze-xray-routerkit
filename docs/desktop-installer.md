@@ -117,3 +117,5 @@ process continuation after a lost format response. CI separately launches the
 packaged public window. Existing tests retain artifact/signature/version/archive,
 runtime/install/health, adopted recovery, native and HTTPS panel coverage.
 See the [architecture](architecture/desktop-installer.md) for precise boundaries.
+
+Native/seed source continuation: [contract and remaining gates](architecture/native-seed.md).

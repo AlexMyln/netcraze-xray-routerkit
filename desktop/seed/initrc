@@ -1,0 +1,10 @@
+#!/opt/bin/sh
+# Generic hook only after runtime health/adoption and explicit native handoff.
+unset LD_PRELOAD LD_LIBRARY_PATH
+PATH=/opt/bin:/opt/sbin:/opt/usr/bin:/opt/usr/sbin:/usr/bin:/bin
+export PATH
+case "${1-}" in
+    start) for script in /opt/etc/init.d/S*; do [ ! -x "$script" ] || "$script" start; done ;;
+    stop) for script in /opt/etc/init.d/S*; do [ ! -x "$script" ] || "$script" stop; done ;;
+    *) exit 1 ;;
+esac

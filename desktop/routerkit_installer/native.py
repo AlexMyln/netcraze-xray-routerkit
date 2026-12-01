@@ -19,8 +19,9 @@ from urllib.parse import urlsplit
 from .errors import InstallError, require
 
 READS = {"version": "/rci/show/version", "system": "/rci/show/system",
-         "media": "/rci/show/media", "components": "/rci/show/components",
-         "opkg": "/rci/show/opkg"}
+         "media": "/rci/show/media", "components": "/rci/components/list",
+         "opkg": "/rci/show/rc/opkg", "startup": "/ci/startup-config",
+         "running": "/ci/running-config"}
 LIMIT = 1024 * 1024
 PRIVATE = tuple(ipaddress.ip_network(v) for v in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
@@ -64,11 +65,20 @@ class Native:
     def _wire(self, method, path, value=None):
         require((method, path) in {("GET", "/auth"), ("POST", "/auth")} | {("GET", p) for p in READS.values()}, "NATIVE_OPERATION_DENIED")
         data = json.dumps(value, separators=(",", ":")).encode() if value is not None else None
+        return self._exchange(method, path, data, "application/json", LIMIT)
+
+    def _exchange(self, method, path, data, content_type, bound, *, authorization=None):
+        # Internal wire only. Product callers are auth/read or the typed adapter;
+        # no CLI/GUI API accepts a path, method, command, or native JSON object.
+        require(type(bound) is int and 0 < bound <= 64 * LIMIT and (data is None or len(data) <= 65 * LIMIT), "NATIVE_REQUEST_BOUND")
         headers = {"Accept": "application/json", "Connection": "close", "User-Agent": "RouterKit-Installer/0.1"}
+        if authorization is not None:
+            require(re.fullmatch(r"Bearer [a-f0-9]{64}", authorization), "SEED_AUTH_REQUIRED")
+            headers["Authorization"] = authorization
         if self.cookie:
             headers["Cookie"] = self.cookie
         if data is not None:
-            headers["Content-Type"] = "application/json"
+            headers["Content-Type"] = content_type
         cls = http.client.HTTPSConnection if self.scheme == "https" else http.client.HTTPConnection
         kw = {"context": self.context} if self.scheme == "https" else {}
         connection = cls(self.host, self.port, timeout=8, **kw)
@@ -91,10 +101,10 @@ class Native:
             require(sum(len(k) + len(v) for k, v in pairs) <= 16384, "NATIVE_RESPONSE_BOUND")
             require(not response.getheader("Location") and response.status not in (301, 302, 303, 307, 308), "NATIVE_REDIRECT_DENIED")
             lengths = [v for k, v in pairs if k.lower() == "content-length"]
-            require(len(lengths) == 1 and lengths[0].isdigit() and int(lengths[0]) <= LIMIT
+            require(len(lengths) == 1 and lengths[0].isdigit() and int(lengths[0]) <= bound
                     and response.getheader("Transfer-Encoding") is None
                     and response.getheader("Content-Encoding") in (None, "identity"), "NATIVE_RESPONSE_BOUND")
-            body = response.read(LIMIT + 1)
+            body = response.read(bound + 1)
             require(time.monotonic() - started <= 15 and len(body) == int(lengths[0]), "NATIVE_RESPONSE_BOUND")
             cookies = [v for k, v in pairs if k.lower() == "set-cookie"]
             require(len(cookies) <= 4 and sum(map(len, cookies)) <= 4096, "AUTH_SCHEMA_UNPROVEN")

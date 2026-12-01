@@ -44,12 +44,12 @@ jobs:
         if: runner.os == 'Windows'
         env:
           PYTHONPATH: desktop;scripts
-        run: python -m unittest tests.installer.test_core tests.installer.test_native tests.installer.test_gui tests.installer.test_packaging -v
+        run: python -m unittest tests.installer.test_core tests.installer.test_native tests.installer.test_seed tests.installer.test_native_install tests.installer.test_seed_channel tests.installer.test_seed_service tests.installer.test_gui tests.installer.test_packaging -v
       - name: Linux core and real Qt interactions under Xvfb
         if: runner.os == 'Linux'
         env:
           PYTHONPATH: desktop:scripts
-        run: xvfb-run -a python -m unittest tests.installer.test_core tests.installer.test_native tests.installer.test_gui tests.installer.test_packaging -v
+        run: xvfb-run -a python -m unittest tests.installer.test_core tests.installer.test_native tests.installer.test_seed tests.installer.test_native_install tests.installer.test_seed_channel tests.installer.test_seed_service tests.installer.test_gui tests.installer.test_packaging -v
       - name: Build and inspect artifact closure
         run: python desktop/packaging/build.py --output app-dist
       - name: Windows packaged window smoke
@@ -68,3 +68,26 @@ jobs:
           path: ${{ runner.os == 'Linux' && 'portable/' || 'app-dist/' }}
           if-no-files-found: error
           retention-days: 7
+
+  seed:
+    name: Pinned seed and ARM64 userspace
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Emulator only, no router or physical storage
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - name: Public source guard
+        run: python scripts/check_public_data.py
+      - name: Build exact offline closure without production trust
+        run: python desktop/packaging/seed.py --cache "$RUNNER_TEMP/seed-cache" --output "$RUNNER_TEMP/seed-candidate"
+      - name: Execute ARM64 tools in isolated temporary userspace
+        run: python desktop/packaging/seed_qa.py --cache "$RUNNER_TEMP/seed-cache" --seed "$RUNNER_TEMP/seed-candidate/seed.tar.gz"
+      # No unsigned Entware binary/seed is published. GPL source/license delivery
+      # and production provisioning remain a separate release responsibility.

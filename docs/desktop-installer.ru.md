@@ -114,3 +114,5 @@ response. CI отдельно запускает окно упакованног
 сохраняет проверки signatures/hash/version/archive, runtime/install/health,
 adopted recovery, native и HTTPS-панели. Точные границы описаны в
 [архитектуре](architecture/desktop-installer.ru.md).
+
+Продолжение native/seed в source: [контракт и открытые gates](architecture/native-seed.ru.md).

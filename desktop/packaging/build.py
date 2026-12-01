@@ -28,7 +28,7 @@ def digest(data):
 
 def allowed(name):
     return (bool(re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.(py|sh)", name))
-        or name in ("templates/S23xray-direct", "manifests/xray-artifacts.json")
+        or name in ("templates/S23xray-direct", "manifests/xray-artifacts.json", "manifests/entware-seed.json")
         or bool(re.fullmatch(r"routing/services/[a-z0-9_-]+\.json", name))
         or name in ("assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"))
 
@@ -118,7 +118,7 @@ def main():
     for source in (ROOT / "desktop/licenses").iterdir():
         if source.is_file() and source.suffix == ".txt":
             shutil.copyfile(source, licenses / source.name)
-    for name in ("PySide6-Essentials", "shiboken6", "pyinstaller", "altgraph", "packaging", "pyinstaller-hooks-contrib"):
+    for name in ("PySide6-Essentials", "shiboken6", "pyinstaller", "altgraph", "packaging", "pyinstaller-hooks-contrib", "cryptography", "cffi", "pycparser"):
         dist = importlib.metadata.distribution(name)
         for entry in dist.files or []:
             if "license" in str(entry).lower() or "copying" in str(entry).lower():

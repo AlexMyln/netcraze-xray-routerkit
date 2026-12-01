@@ -137,3 +137,12 @@ and hand off to the existing panel assets served by the test server. This is
 not Xray traffic, a real USB format, Entware boot, a production HTTPS panel setup,
 or hardware proof. Existing owning tests separately prove those source contracts
 with their documented OS fixtures. Packaged smoke opens/closes the real OS window.
+
+## Native/seed continuation
+
+See the [native API/offline seed contract](native-seed.md) for the implemented
+typed primitives, signed seed verification, offline closure builder and target
+TLS job service. The public GUI remains diagnostic-only: exact native
+identity/network/reconnect integration, provisioning and hardware acceptance
+remain gated. The earlier missing-seed description above refers to the original
+preview; this continuation supplies source modules, not production provisioning.

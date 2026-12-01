@@ -18,3 +18,8 @@ The LGPL-3.0/GPL-3.0 texts are copied verbatim from the official Qt `v6.8.3`
 source, `qtbase/LICENSES/`. Qt/PySide6 6.8.3 matching sources are at
 [Qt 6.8.3 archives](https://download.qt.io/archive/qt/6.8/6.8.3/single/)
 and [PySide 6.8.3 source](https://code.qt.io/cgit/pyside/pyside-setup.git/tree/?h=v6.8.3).
+
+Seed verification also uses [PyCA cryptography](https://github.com/pyca/cryptography)
+(Apache-2.0/BSD), CFFI (MIT) and pycparser (BSD). Their matching distribution
+notices are copied alongside the application. Ed25519 uses the library primitive.
+The private CI Entware candidate is not a published binary distribution.

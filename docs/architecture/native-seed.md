@@ -1,0 +1,111 @@
+# Native API and offline seed: source contract
+
+[Русский](native-seed.ru.md) · [Desktop architecture](desktop-installer.md)
+
+This continuation of 6.1 implements typed native primitives, an offline seed
+builder, purpose-separated Ed25519 verification and a narrow target first-run
+service. The portable GUI still performs real-router **diagnostics only**. No
+production seed authority, runtime capsule, exact hardware acceptance or complete
+native stage adapter is provisioned. These modules must not be advertised as a
+working production installer. Neither CI nor a static firmware image proves USB,
+component, reboot, native identity or network recovery on a router.
+
+## Primary evidence, inspected as data on 2026-12-01
+
+| Source | Identity | Facts used |
+|---|---|---|
+| [Vendor NC-3812 CLI 5.1 manual](https://files.support.netcraze.ru/Download/CLI/5.1/RU/cli_manual_nc-3812.pdf) | SHA-256 `d6f6fb0bd62f18b34b13036b1e0f0686a0497406a6062a4fd7f58c3a36f8dfa5` | Pages 69–71: component catalog/queue/commit; 472: explicit EXT4 initialization; 551–552: OPKG disk/initrc; 689–691: media identity/partitions. USB default preset is NTFS. |
+| [Official firmware](https://osvault.netcraze.ru/NC-3812/5.01/NC-3812_stable_5.1.9_5.01.C.9.0-3.bin) | 28,966,972 bytes; SHA-256 `39b74270e3eb8d7fe17aee4a43840f5af151530a6a7d3b0cd69f3960d8f209e2` | Read-only SquashFS inspection at offset 2,097,152. Web client `main-F2B3C5E.js`: typed media/component/OPKG objects; RCI `put`, multipart `fui`, CI file read. `/bin/ndmc` hash is pinned separately. No firmware code was executed on the development Mac. |
+| [Official OPKG component source documentation](https://github.com/ndmsystems/packages/wiki/Opkg-Component) | Vendor-owned documentation | Native `/opt`, archive extraction and prefixed hook interpreter; hook queue has a 24-second bound. |
+| [Entware ARM64 installer](https://bin.entware.net/aarch64-k3.10/installer/aarch64-installer.tar.gz) | 3,239,233 bytes; SHA-256 `a34c04cca5b5da3d8b7f8fa6e2a20f9e9f78b68157129da8754e117b08bcc287` | Initial ARM64 loader, libraries, BusyBox and opkg. The original install script/HTTP feeds/SSH setup are excluded. |
+| [Base catalog](https://bin.entware.net/aarch64-k3.10/Packages), [Keenetic catalog](https://bin.entware.net/aarch64-k3.10/keenetic/Packages) | Snapshot hashes and 51 exact package records in `manifests/entware-seed.json` | Full prerequisite closure, explicit virtual provider `ca-certs -> ca-bundle`, exact versions/sizes/hashes. Mutable catalogs are never queried by the target installer. |
+
+These are schema/source observations, not matrix acceptance. In particular the
+native router serial/ISA normalization and the complete ordinary network/boot
+snapshot remain unproven on hardware. The typed adapter rejects missing identity
+instead of inferring it from a model name. Its empty signed acceptance list cannot
+authorize any write. No pending compatibility-matrix patch was imported.
+
+## Exact native operations
+
+`NativeInstall` exposes named methods, no caller-supplied RCI/path/command. It
+requires verified native HTTPS and an accepted exact target/operation from a
+verified seed envelope. The existing explicit LAN HTTP option remains diagnostic.
+
+Before writes it retains a protected startup checkpoint and fresh target/media
+evidence. Initialization always names the explicitly confirmed external disk and
+`preset: ext4`. Internal/ambiguous/in-use storage and any existing OPKG volume are
+rejected. Success needs a fresh mounted EXT4 UUID plus SWAP on the same USB
+serial/port/size. Unknown submission is queried, never repeated. Component
+planning preserves installed entries, resolves catalog dependencies/conflicts,
+and rejects a different catalog firmware/channel. Queue, commit and reboot proof
+are separate; a decreased uptime alone never proves ordinary network recovery.
+
+Upload uses native RCI `put` with a fixed volume/path/size, then `fui` multipart.
+Every seed and non-secret binding archive is read back through authenticated CI
+and hashed. OPKG disk/initrc must match running readback before save, and saved
+readback afterward. A saved OPKG configuration is not seed/runtime health.
+An unknown activation can be resolved only by matching both states, without
+repeating activation or persistence. Journal files use the existing private
+Windows DACL / POSIX fsync store, with bounded no-replay claims.
+
+## Seed, target execution and secrets
+
+`desktop/packaging/seed.py` downloads only the locked official HTTPS artifacts,
+verifies hashes, IPK control identity/dependencies and all data paths/links/modes,
+then builds a reproducible archive. Current BusyBox IPK has setuid mode and is
+excluded; the pinned initial BusyBox is normalized to ordinary executable mode.
+No dropbear, default password, vendor installer, feed update or SSH change is
+included. Offline opkg receives the complete local closure with a feed-free
+configuration. Cron enrollment is still owned by the existing explicit opt-in
+subscription path; this seed does not configure a schedule.
+
+The seed hook detaches with the provided BusyBox primitive and a PID file. The
+job proves root/Linux/arm64, one literal USB EXT4 `/opt` and the confirmed volume
+UUID before package work. Its durable claim prohibits another install after an
+unknown result. After Python installation it uses `Runtime.guard`, proves the
+same filesystem identity and exact installed package versions. Source/CI builds
+without a runtime capsule stop at the explicit capsule-required state.
+
+An optional separately provisioned standard signed RouterKit capsule is verified
+by the existing package/TargetWorker owners. The seed contains only tracked
+allowlisted public runtime source; signed seed delivery binds it to the exact
+source commit and lock. No permanent signing key is generated. Desktop Ed25519
+verification uses pinned PyCA cryptography, a separate signature purpose, explicit
+out-of-band public keys, exact source/lock/archive/file checks, and no TOFU.
+
+Only after package acceptance may the narrow TLS first-run service be provisioned.
+It generates its TLS key and random enrollment capability on the target in a
+private directory. Desktop obtains the public certificate and capability through
+the already authenticated native HTTPS file channel, binding certificate, address
+and selected volume. Normal TLS hostname/certificate validation remains enabled;
+no global CA is installed. Router admin credentials never enter the seed/spool.
+The service has an hour bound, Host/Origin/header/body/time limits, no CORS and a
+fixed job allowlist. Profiles/panel passwords travel in TLS bodies and protected
+request files, never argv/query/logs. Runtime jobs use the verified package;
+native/panel jobs use fresh frozen dispatch after adoption. Worker PID epochs
+distinguish running, dead/reused and unknown states without replay.
+
+The seed resume hook is enabled only after healthy adoption. The controller must
+switch OPKG to the normal `/opt/etc/initrc` with verified save before final boot
+recovery; that whole native/network stage integration remains gated. Final panel
+handoff is explicit: only a completed panel job plus the existing Home gate may
+retire enrollment and the seed boot hook. A panel config file alone is insufficient.
+
+## Verification and remaining gates
+
+Windows/Linux tests cover native TLS wire operations, authentication boundaries,
+signature/source/lock/hash checks, archive rejection, exact USB selection,
+no-op/component catalog guards, corrupt upload, fresh-process resume and detached
+private job claims. Qt still exercises the existing full synthetic wizard.
+Linux CI additionally builds the real locked dependency candidate and executes
+ARM64 Python/SSL, OpenSSL, curl, opkg and the detach primitive under QEMU userspace.
+The ARM64 check does **not** run the target install hook, format/mount USB, emulate
+NDM, prove package postinst execution, or supply hardware acceptance. No unsigned
+Entware seed binary is published as an artifact.
+
+Still required: accepted exact native identity/network/boot/media behavior,
+automatic reconnect and the complete GUI stage adapter, a separately provisioned
+seed/runtime trust delivery, and a canary hardware run. Source paths and typed
+fixtures are useful reviewable implementation; all of these gates remain closed
+in the public app. Roadmap item 7, merge and production release are untouched.

@@ -84,7 +84,7 @@ class Store:
             protect(self.directory)
 
     def path(self, name):
-        require(name in ("receipt.json", "checkpoint.json", "lock"), "PRIVATE_PATH_REQUIRED")
+        require(name in ("receipt.json", "checkpoint.json", "native.json", "lock"), "PRIVATE_PATH_REQUIRED")
         metadata(self.directory, True)
         return self.directory / name
 

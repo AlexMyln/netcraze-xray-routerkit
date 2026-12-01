@@ -124,3 +124,11 @@ socket server и отдельный worker process для реальных JSON/
 panel assets. Это не Xray traffic/USB format/Entware boot/production panel setup
 и не hardware acceptance. Owning suite отдельно проверяет соответствующие source
 контракты с указанными OS fixtures. Packaged smoke открывает/закрывает native window.
+
+## Продолжение native/seed
+
+[Контракт native API/offline seed](native-seed.ru.md) описывает typed primitives,
+проверку подписи, сборщик offline closure и target TLS job service. Публичный GUI
+остаётся диагностическим: exact identity/network/reconnect integration,
+provisioning и аппаратная приёмка gated. Раннее описание missing seed выше
+относится к исходному preview; новые модули не создают production authority.

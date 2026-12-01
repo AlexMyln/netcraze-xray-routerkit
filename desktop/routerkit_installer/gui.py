@@ -13,6 +13,8 @@ from .core import Installer, STAGES
 from .errors import InstallError, require
 from .gateway import default_gateway
 from .native import Native
+from .native_install import NativeInstall  # Bundle the typed source adapter; eligibility still fails closed.
+from .seed_channel import SeedChannel
 from .private import Store
 from .source import Source
 

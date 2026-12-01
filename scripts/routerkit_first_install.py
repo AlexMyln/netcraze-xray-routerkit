@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 
 from routerkit_profile_source import parse_compatible_nodes, select_nodes, build_profiles_document
@@ -122,7 +123,8 @@ class TargetWorker:
                     continue
                 if c.decode(c.read(other)[0]).get("state") == "running":
                     raise c.ControlError("FIRST_INSTALL_RECOVERY_REQUIRED")
-            receipt = {"schema": 1, "request_digest": request_digest, "state": "running", "result": None}
+            receipt = {"schema": 1, "request_digest": request_digest, "state": "running", "result": None,
+                       "owner": list(c.epoch(os.getpid()) or ()), "boot": c.boot_identity(), "action": action}
             c.publish(self.root, path, c.encode(receipt))
         # Claim is durable across short locks. Each owner takes the common lock.
         # Panel setup must release it before starting its guarded supervisor.
@@ -178,8 +180,25 @@ class TargetWorker:
         if source["kind"] == "https":
             subscription.configure(self.root, source["source"], selection=documents["04_outbounds.json"])
         adopt(self.root, repo, device=storage["device"])
+        resume = self.root / "etc/init.d/S21routerkit-seed"
+        if resume.exists():
+            # Reviewed seed boot hook is enabled only after healthy adoption.
+            expected = (b'#!/opt/bin/sh\ncase "${1-}" in\n'
+                b'    start) exec /opt/etc/routerkit-seed/start start ;;\n'
+                b'    stop) exit 0 ;;\n    *) exit 1 ;;\nesac\n')
+            if c.read(resume)[0] != expected:
+                raise c.ControlError("SEED_INIT_CONFLICT", 1)
+            c.publish(self.root, resume, expected, 0o700)
         # A copied worker is refreshed only via its explicit owning enable path.
         if source["recurring"]:
+            seed_lock = c.optional(self.root / "etc/routerkit-seed/lock.json")
+            if seed_lock:
+                pin = c.decode(seed_lock[0])["cron_init_sha256"]
+                cron = self.root / "etc/init.d/S10cron"
+                data = c.read(cron)[0]
+                if c.digest(data) != pin:
+                    raise c.ControlError("SEED_CRON_PIN_MISMATCH", 1)
+                c.publish(self.root, cron, data, 0o755)
             _, active = c.active(self.root)
             subscription.enable(self.root, active / "scripts")
         return {"runtime": "verified", "autostart": True, "adopted": True, "recurring": source["recurring"]}
@@ -214,9 +233,10 @@ def main(argv=None):
         worker = TargetWorker()
         Runtime().guard(worker.root)
         if args.mode == "status":
-            with c.locked(worker.root):
-                value = c.decode(c.read(worker.root / ("var/lib/routerkit/first-install/" + args.id + ".json"), 16384)[0])
-            print(json.dumps({"schema": 1, "state": value["state"], "id": args.id}))
+            from routerkit_seed_service import SeedJobs
+            storage = Runtime().guard(worker.root)
+            value = SeedJobs(worker.root, storage).status(args.id)
+            print(json.dumps({"schema": 1, **value}))
             return 0
         path = worker.root / ("var/lib/routerkit/first-install/requests/" + args.id + ".json")
         data, mode = c.read(path, 2 * 1024 * 1024)
