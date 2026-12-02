@@ -22,6 +22,12 @@ replacement refs не меняют закреплённые evidence bytes. Не
 archive entries вне scope намеренно исключены. Firmware images не скачивались
 и не исполнялись.
 
+Дополнение по CI: один Windows push run исчерпал общий 180-секундный бюджет
+desktop-тестов при повторном вызове PowerShell для шлюза очередного synthetic
+окна. GUI fixtures теперь задают фиксированную пустую подсказку адреса; адрес
+тестового роутера они и раньше вводили явно. Smoke собранного приложения сохраняет
+обычное OS discovery. Product code, target guards и timeouts не ослаблены.
+
 Финальные owning tests и exact-head/main CI указаны в PR. Frozen control-v1,
 исторический platform manifest и существующие runtime/native write gates не
 изменены. Все 16 пользовательских копий остаются untracked и вне публикации.

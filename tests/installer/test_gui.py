@@ -10,6 +10,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from .synthetic import Server, Transport, USER, SECRET
 from routerkit_installer.private import Store
@@ -31,6 +32,11 @@ class GuiTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        # Synthetic router tests supply their own address; OS discovery is
+        # exercised by the separate packaged-window smoke, once per build.
+        gateway = patch('routerkit_installer.gui.default_gateway', return_value='')
+        gateway.start()
+        self.addCleanup(gateway.stop)
         self.tmp = tempfile.TemporaryDirectory(prefix="routerkit-gui-test-")
         self.addCleanup(self.tmp.cleanup)
         self.server = Server(Path(self.tmp.name) / "router")

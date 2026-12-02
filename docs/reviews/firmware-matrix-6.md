@@ -21,6 +21,13 @@ against retained public captures, reproduced 27 release-note pages, and checked
 selected archive facts against their captured indexes. Older out-of-scope archive
 entries remain deliberately excluded. No firmware image was downloaded or run.
 
+CI follow-up: one Windows push run exhausted the aggregate 180-second desktop
+test budget while another synthetic window repeated host PowerShell gateway
+discovery. Synthetic GUI fixtures now use a fixed empty address hint; they
+already supply explicit test-router addresses. The real packaged-window smoke
+still executes ordinary OS discovery. No product code, target guard or timeout
+was relaxed.
+
 Final owning tests and exact-head/main CI are linked on the PR. Frozen control-v1,
 the historical platform manifest and existing runtime/native write gates remain
 unchanged. All 16 operator copies remain untracked and excluded from publication.
