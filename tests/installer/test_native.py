@@ -234,9 +234,10 @@ class IssuedLeafTlsTests(unittest.TestCase):
         import datetime
         from pathlib import Path
         import tempfile
-        from .test_native_install import x509, rsa, hashes, serialization, NameOID
+        from .test_native_install import x509
         if x509 is None:
             self.skipTest('desktop pinned cryptography dependency')
+        from .test_native_install import rsa, hashes, serialization, NameOID
         self.x509, self.rsa, self.hashes, self.serialization, self.NameOID = x509, rsa, hashes, serialization, NameOID
         self.now = datetime.datetime.now(datetime.timezone.utc)
         self.tmp = tempfile.TemporaryDirectory(prefix='routerkit-issued-leaf-')
