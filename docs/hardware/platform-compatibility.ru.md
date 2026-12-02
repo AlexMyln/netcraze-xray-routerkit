@@ -6,6 +6,8 @@
 
 Позднейший датированный материал: [NC-3812, 5.1.8, 2026-10-17](nc3812-netcrazeos-5.1.8.ru.md). Native-чтение и syntax contract не меняют этот статический manifest или текущую firmware matrix.
 
+Разделы 1–16 сохраняют source audit от 2026-08-23. Раздел 17 перечисляет датированные последующие записи, не переписывая исходный набор данных.
+
 ## 1. Область и смысл совместимости
 
 Это public-source gate платформ RouterKit. Исследование начинается с полного текущего каталога роутеров Netcraze, каталога Keenetic с фильтрацией только после инвентаризации USB/package-кандидатов и объективно ограниченного набора недавних моделей для вторичного рынка. Положительный класс означает только совпадение статических предпосылок. Он не разрешает доступ к роутеру, установку или записи policy.
@@ -14,7 +16,7 @@
 
 ## 2. Source-reviewed и hardware-validated
 
-`primary_canary_target` и `strong_candidate` означают только source review. Все модели имеют статус `not_hardware_tested`.
+`primary_canary_target` и `strong_candidate` означают только source review. Все модели в датированном source-audit manifest имеют статус `not_hardware_tested`; это поле не описывает последующие наблюдения.
 
 ```text
 hardware_validated=false
@@ -177,7 +179,7 @@ Bootstrap stream-записывает bounded 128 MiB archive на диск и �
 
 ## 15. Hardware status и shortlist
 
-Все модели: `not_hardware_tested`.
+Все модели в датированном source-audit manifest: `not_hardware_tested`. Позднейшие записи не переписывают исторический набор данных.
 
 - **BEST TARGET:** Netcraze Hopper 4G+ NC-2312.
 - **GOOD ALTERNATIVES:** Netcraze Ultra NC-1812, Hero 5G NC-4110, Giga NC-1012, Hopper DSL NC-3611, Hopper SE NC-3812, Hopper NC-3811; Keenetic Titan KN-1812, Hero 5G KN-4110, Hero KN-1012, Hopper 4G+ KN-2312, Hopper KN-3811, Hopper SE KN-3812.
@@ -199,3 +201,18 @@ Source registry в manifest является authoritative для machine valida
 - [KeeneticOS 4.0 CLI guide](https://docs.help.keenetic.com/cli/4.0/en/cli_manual_kn-1011.pdf) — CLI/read/policy/save/fail-safe/`rci`, но не proof exact 5.1 live schemas.
 
 Reseller, marketplace, scraped-spec, случайные forum posts и AI summaries не используются для классификации.
+
+## 17. Датированные последующие записи
+
+- **2026-09-09, NC-3812 / 5.1.5:** [историческая запись установки и reboot](../postmortems/2026-09-09-nc3812-live-install.md), со старым runtime Xray 26.3.27. Она не подтверждает текущие исходники или более поздние firmware.
+- **2026-09-30, NC-3812 / заявленная 5.1.6 stable, build `5.01.C.6.0-1`:** [резюме отчёта оператора об ограниченных read-only наблюдениях](nc3812-netcrazeos-5.1.6-readonly-observation.ru.md). Нет raw response/capture provenance, runtime или write acceptance.
+- **2026-10-17, NC-3812 / заявленная 5.1.8:** [исторические native-наблюдения и отдельный exact syntax selector](nc3812-netcrazeos-5.1.8.ru.md). Реконструированный fixture и software selector не подтверждают hardware acceptance.
+- **2026-10-31, NC-3812 / build `5.01.C.8.0-2`:** [ограниченная subscription/cron acceptance](subscription-refresh-acceptance-2026-10-31.md), с Xray 26.3.27. Display version/channel не записаны; нельзя выводить их объединением build с другим отчётом.
+- **2026-12-01:** [firmware evidence ledger](firmware-compatibility.ru.md), закреплённый за своей reviewed runtime revision, без current hardware-validated tuples. Это source review, а не новый запуск на роутере.
+
+Текущие native syntax/transaction selectors — только `nc3812-netcrazeos-5.1.5`
+и явно выбираемый `nc3812-netcrazeos-5.1.8`; legacy default остаётся 5.1.5.
+Selector 5.1.6 отсутствует. Нельзя выдавать устройство 5.1.6 за любой принятый
+identifier ради apply. Каждая датированная запись сохраняет свои доказательства
+и неизвестные; ни одна не разрешает новую запись и не подтверждает текущие
+JSON/Xray/update/panel/GUI.

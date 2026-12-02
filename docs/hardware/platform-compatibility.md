@@ -6,6 +6,8 @@ Reviewed: **2026-08-23**. Machine-readable source: [`hardware/routerkit-platform
 
 Later dated material: [NC-3812, 5.1.8, 2026-10-17](nc3812-netcrazeos-5.1.8.md). Native read observations and the syntax contract do not change this static manifest or the current firmware matrix.
 
+Sections 1–16 retain the 2026-08-23 source audit. Section 17 lists dated follow-up records without rewriting that dataset.
+
 ## 1. Scope and meaning of compatibility
 
 This is the public-source platform gate for RouterKit. It starts from the complete current Netcraze router catalog, the current Keenetic catalog filtered only after inventory for plausible USB/package-capable routers, and a bounded recent used-market set. A favorable class means only that documented static prerequisites line up. It never authorizes router access, installation, policy writes, or a hardware claim.
@@ -14,7 +16,7 @@ The catalog pass found 33 current Netcraze product entries: 26 routers were inve
 
 ## 2. Source-reviewed versus hardware-validated
 
-`primary_canary_target` and `strong_candidate` mean source-reviewed, not tested. Every model below is `not_hardware_tested`.
+`primary_canary_target` and `strong_candidate` mean source-reviewed, not tested. Every model in the dated source-audit manifest is `not_hardware_tested`; that field does not summarize later observations.
 
 ```text
 hardware_validated=false
@@ -183,7 +185,7 @@ A model can move to `strong_candidate` only with primary, exact-model evidence f
 
 ## 15. Hardware validation status and purchase shortlist
 
-All entries remain `not_hardware_tested`.
+All entries in the dated source-audit manifest remain `not_hardware_tested`. Later records do not rewrite the historical dataset.
 
 - **BEST TARGET:** Netcraze Hopper 4G+ NC-2312.
 - **GOOD ALTERNATIVES:** Netcraze Ultra NC-1812, Hero 5G NC-4110, Giga NC-1012, Hopper DSL NC-3611, Hopper SE NC-3812, Hopper NC-3811; Keenetic Titan KN-1812, Hero 5G KN-4110, Hero KN-1012, Hopper 4G+ KN-2312, Hopper KN-3811, Hopper SE KN-3812.
@@ -205,3 +207,17 @@ The manifest source registry is authoritative for machine validation: source IDs
 - [KeeneticOS 4.0 CLI guide](https://docs.help.keenetic.com/cli/4.0/en/cli_manual_kn-1011.pdf) — read commands, policy operations, save/fail-safe and `/rci` basis; not proof of 5.1 live schemas.
 
 No reseller, marketplace, scraped-spec, random-forum or AI-generated source is used for classification.
+
+## 17. Dated follow-up records
+
+- **2026-09-09, NC-3812 / 5.1.5:** [historical install and reboot record](../postmortems/2026-09-09-nc3812-live-install.md), with the old Xray 26.3.27 runtime. It does not validate current source or later firmware.
+- **2026-09-30, NC-3812 / reported 5.1.6 stable, build `5.01.C.6.0-1`:** [operator-report summary of bounded read-only observations](nc3812-netcrazeos-5.1.6-readonly-observation.md). No raw response/capture provenance, runtime or write acceptance is supplied.
+- **2026-10-17, NC-3812 / reported 5.1.8:** [historical native read observations and the separate exact syntax selector](nc3812-netcrazeos-5.1.8.md). The reconstruction fixture and software selector do not establish hardware acceptance.
+- **2026-10-31, NC-3812 / build `5.01.C.8.0-2`:** [bounded subscription/cron acceptance](subscription-refresh-acceptance-2026-10-31.md), with Xray 26.3.27. Its display version/channel are unrecorded; do not infer them by joining the build to another report.
+- **2026-12-01:** [firmware evidence ledger](firmware-compatibility.md), pinned to its reviewed runtime, with no current hardware-validated tuples. It is a source review, not a new router run.
+
+Current native syntax/transaction selectors are exactly `nc3812-netcrazeos-5.1.5`
+and explicit `nc3812-netcrazeos-5.1.8`; 5.1.5 remains the legacy default. There
+is no 5.1.6 selector. Never relabel a 5.1.6 device as either accepted identifier
+to enable apply. Each dated report retains its own evidence and uncertainty;
+none authorizes new writes or certifies the current JSON/Xray/update/panel/GUI.
