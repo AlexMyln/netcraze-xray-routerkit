@@ -12,7 +12,8 @@ from . import VERSION
 from .core import Installer, STAGES
 from .errors import InstallError, require
 from .gateway import default_gateway
-from .native import Native
+from .native import Native, address as native_address
+from .native_tls import Certificate, Trust, origin as tls_origin
 from .native_install import NativeInstall  # Bundle the typed source adapter; eligibility still fails closed.
 from .seed_channel import SeedChannel
 from .native_stages import NativeStages
@@ -26,6 +27,16 @@ LABELS = {"checkpoint": "Сохраняем исходные настройки"
     "runtime": "Устанавливаем RouterKit и проверяем VPN", "native": "Применяем выбранные устройства",
     "panel": "Готовим защищённую панель", "complete": "Мастер готов"}
 ERRORS = {
+    "TLS_ENROLLMENT_CONFIRMATION_REQUIRED": "Сверьте SHA-256 сертификата независимым доверенным способом и подтвердите доверие только указанному адресу.",
+    "TLS_CERTIFICATE_HOST_MISMATCH": "Сертификат не содержит IP-адрес роутера в SAN. Нужен корректный сертификат; проверка имени не отключается.",
+    "TLS_CERTIFICATE_EXPIRED": "Срок действия сертификата ещё не начался или уже истёк. Проверьте время и получите действующий сертификат.",
+    "TLS_CERTIFICATE_INVALID": "Нужен один публичный PEM/DER-сертификат, полученный доверенным способом, без приватного ключа и цепочки.",
+    "TLS_CERTIFICATE_VERIFICATION_FAILED": "TLS не подтвердил сертификат или адрес. Получите сертификат доверенным способом; автоматическое принятие неизвестного сертификата запрещено.",
+    "TLS_ENROLLMENT_ORIGIN_CHANGED": "Адрес отличается от сохранённого TLS-доверия. Автоматический перенос доверия запрещён.",
+    "TLS_ENROLLMENT_CERTIFICATE_CHANGED": "Сертификат изменился. Нужна отдельная проверка нового доверия; сохранённый сертификат не заменён.",
+    "TLS_ENROLLMENT_TARGET_CHANGED": "Идентификатор роутера отличается от сохранённого TLS-доверия. Продолжение остановлено.",
+    "CONFIRMED_USB_PLAN_CHANGED": "Разделы или UUID USB отличаются от подтверждённого плана. Дальнейшие записи остановлены.",
+    "MOUNTED_STORAGE_HANDOFF": "USB используется приложением либо его состояние не подтверждено. Автоматическое отключение и форматирование запрещены.",
     "LOCAL_HTTP_CONFIRMATION_REQUIRED": "Для HTTP подтвердите, что используете доверенную домашнюю сеть.",
     "ROUTER_ADDRESS_INVALID": "Введите локальный IPv4-адрес роутера с https:// или http://.",
     "AUTH_REJECTED": "Роутер не принял имя пользователя или пароль.",
@@ -87,6 +98,9 @@ class Wizard(QMainWindow):
             base = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
             store = Store(base / "first-install")
         self.store, self.source = store, Source()
+        self.tls_trust = Trust(store.directory / 'native-tls')
+        self.storage_plan_value = None
+        self.storage_ready = False
         self.transport = self.engine = self.task = None
         self.discovered = self.candidate = self.report = None
         outer = QWidget()
@@ -176,16 +190,33 @@ class Wizard(QMainWindow):
         self.http.setObjectName("local-http")
         layout.addWidget(self.http)
         self.certificate = None
-        self.button("Выбрать доверенный сертификат роутера…", "certificate", self.choose_certificate, layout)
+        self.button("Выбрать сертификат для HTTPS…", "certificate", self.choose_certificate, layout)
+        self.certificate_note = QLabel("Для первого HTTPS-входа выберите сертификат, полученный независимым доверенным способом. При повторном входе используется сохранённое доверие адреса. Предупреждения браузера не обходите.")
+        self.certificate_note.setTextFormat(Qt.PlainText)
+        self.certificate_note.setWordWrap(True)
+        layout.addWidget(self.certificate_note)
+        self.certificate_confirm = QCheckBox("Я независимо сверил(а) SHA-256. Доверять только этому адресу в RouterKit.")
+        self.certificate_confirm.setObjectName('tls-confirmation')
+        self.certificate_confirm.setVisible(False)
+        layout.addWidget(self.certificate_confirm)
         self.button("Выбрать установочный комплект…", "install-bundle", self.choose_bundle, layout)
         layout.addStretch()
         self.connect_button = self.button("Подключиться", "connect", self.connect_router, layout)
 
     def choose_certificate(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Сертификат, полученный доверенным способом", "", "Certificate (*.crt *.cer)")
+        path, _ = QFileDialog.getOpenFileName(self, "Сертификат, полученный доверенным способом", "", "Certificate (*.crt *.cer *.pem *.der)")
         if path:
-            self.certificate = Path(path)
-            self.error.setText("Сертификат выбран только для этого подключения. Системное доверие не изменяется.")
+            try:
+                self.review_certificate(Certificate.read(self.address.text(), path))
+            except InstallError as error:
+                self.failed(error.code)
+
+    def review_certificate(self, certificate):
+        self.certificate = certificate
+        self.certificate_confirm.setChecked(False)
+        self.certificate_confirm.setVisible(True)
+        self.certificate_note.setText("Доверие только для " + certificate.origin + "\nSHA-256: " + certificate.sha256
+            + "\nДействует до: " + certificate.expires + "\nСистемное и браузерное доверие не изменяются.")
 
     def choose_bundle(self):
         directory = QFileDialog.getExistingDirectory(self, "Проверенный установочный комплект RouterKit")
@@ -203,6 +234,14 @@ class Wizard(QMainWindow):
         self.disks.setObjectName("disks")
         self.disks.addItem("Выберите накопитель", None)
         layout.addWidget(self.disks)
+        self.disks.currentIndexChanged.connect(self.update_storage_plan)
+        self.storage_plan_label = QTextEdit()
+        self.storage_plan_label.setPlainText('Выберите USB, чтобы проверить и показать точный план.')
+        self.storage_plan_label.setReadOnly(True)
+        self.storage_plan_label.setAcceptRichText(False)
+        self.storage_plan_label.setFixedHeight(145)
+        self.storage_plan_label.setObjectName('storage-plan')
+        layout.addWidget(self.storage_plan_label)
         self.erase = QCheckBox("Я проверил(а) модель, размер и USB-порт. Разрешаю стереть выбранную флешку.")
         self.erase.setObjectName("erase")
         layout.addWidget(self.erase)
@@ -210,7 +249,25 @@ class Wizard(QMainWindow):
         self.reboot.setObjectName("reboot")
         layout.addWidget(self.reboot)
         layout.addStretch()
-        self.button("Подтвердить USB и перейти к VPN", "confirm-storage", self.confirm_storage, layout)
+        self.confirm_storage_button = self.button("Подтвердить USB и перейти к VPN", "confirm-storage", self.confirm_storage, layout)
+
+    def update_storage_plan(self):
+        self.storage_plan_value, self.storage_ready = None, False
+        self.erase.setChecked(False)
+        disk_id = self.disks.currentData()
+        if not disk_id or self.discovered is None:
+            return
+        def ready(plan):
+            self.storage_plan_value, self.storage_ready = plan, True
+            disk = next(d for d in self.discovered['disks'] if d['id'] == disk_id)
+            text = ("Роутер: %s · сборка %s\nUSB: %s · %s байт · порт %s\n" %
+                    (self.discovered['target']['display'], self.discovered['target']['build'], disk['serial'], disk['bytes'], disk['port']))
+            if plan is not None:
+                text += '\n'.join(p['id'] + ' · ' + p['fstype'] + ' · UUID ' + p['uuid'] + ' · ' + p['state'] for p in plan['partitions'])
+                if any(p['state'] == 'MOUNTED' for p in plan['partitions']):
+                    text += '\nОтключить перечисленные разделы и проверить, что они отключены. '
+            self.storage_plan_label.setPlainText(text + '\nУдалить всю таблицу разделов и все данные. Создать SWAP + EXT4 для RouterKit. Резервная копия настроек не восстанавливает данные USB.')
+        self.run_task(lambda _: self.engine.storage_plan(self.discovered, disk_id), ready)
 
     def source_page(self):
         layout = self.page("Добавьте ваш VPN", "Источник проверяет общий importer RouterKit. Выберите 1–3 узла; каждый станет отдельным профилем.")
@@ -290,6 +347,8 @@ class Wizard(QMainWindow):
         self.connect_button.setEnabled(False)
         self.apply_button.setEnabled(False)
         self.resume_button.setEnabled(False)
+        self.disks.setEnabled(False)
+        self.confirm_storage_button.setEnabled(False)
         task = Task(function, self)
         task.done.connect(success)
         task.failed.connect(self.failed)
@@ -302,6 +361,8 @@ class Wizard(QMainWindow):
         self.connect_button.setEnabled(True)
         self.apply_button.setEnabled(True)
         self.resume_button.setEnabled(True)
+        self.disks.setEnabled(True)
+        self.confirm_storage_button.setEnabled(True)
 
     def failed(self, code):
         self.error.setText(ERRORS.get(code, "Операция остановлена: " + code + ". Сохраните состояние и проверьте указанный этап."))
@@ -311,13 +372,30 @@ class Wizard(QMainWindow):
         origin, login, password = self.address.text(), self.login.text(), self.password.text()
         self.password.clear()
         allow_http, certificate = self.http.isChecked(), self.certificate
+        tls_confirmed = self.certificate_confirm.isChecked()
         def work(progress):
+            scheme, host, port = native_address(origin)
+            canonical_origin = scheme + '://' + host + (':' + str(port) if port != (443 if scheme == 'https' else 80) else '')
+            if certificate is not None:
+                require(certificate.origin == tls_origin(canonical_origin), 'TLS_ENROLLMENT_ORIGIN_CHANGED')
+                self.tls_trust.enroll(certificate, confirmed=tls_confirmed)
+            elif scheme == 'https':
+                certificate_for_origin = self.tls_trust.load(canonical_origin)
+            else:
+                certificate_for_origin = None
+            selected_certificate = certificate if certificate is not None else certificate_for_origin
             if self.transport:
                 self.transport.close()
             self.engine = None
-            self.transport = self.factory(origin, allow_local_http=allow_http, certificate=certificate)
+            self.transport = self.factory(canonical_origin, allow_local_http=allow_http, certificate=selected_certificate)
             self.transport.login(login, password)
             if isinstance(self.transport, Native):
+                if selected_certificate is not None:
+                    try:
+                        self.tls_trust.bind(self.transport)
+                    except BaseException:
+                        self.transport.close()
+                        raise
                 try:
                     seed = self.provisioning_loader(self.bundle_directory)
                 except InstallError as error:
@@ -352,7 +430,7 @@ class Wizard(QMainWindow):
         if self.transport.evidence == 'synthetic':
             self.notice.setText("Синтетический стенд · оборудование не подключено\nПроверяется работа мастера, native/seed и общих owners; аппаратная приёмка отсутствует.")
         else:
-            self.notice.setText("Подписанный комплект проверен. Каждая запись требует принятого exact native contract и свежего readback.")
+            self.notice.setText("Подписанный комплект проверен. Каждая запись требует разрешённой модели/сборки и повторной проверки настроек.")
         if 'complete' in result:
             return self.finished(result['complete'])
         if "resume" in result:
@@ -391,7 +469,9 @@ class Wizard(QMainWindow):
         disk_id = self.disks.currentData()
         erase, reboot = self.erase.isChecked(), self.reboot.isChecked()
         def work(progress):
-            return self.engine.confirm(self.discovered, disk_id, erase=erase, components_reboot=reboot)
+            require(self.storage_ready, 'STORAGE_CONFIRMATION_REQUIRED')
+            return self.engine.confirm(self.discovered, disk_id, erase=erase, components_reboot=reboot,
+                                       storage_plan=self.storage_plan_value)
         self.run_task(work, lambda _: self.pages.setCurrentIndex(2))
 
     def inspect_source(self):
@@ -479,7 +559,7 @@ class Wizard(QMainWindow):
             QLabel#subtitle, QLabel#footer, QLabel#steps { color: %s; }
             QLabel#footer { font-size: 12px; }
             QLabel#notice { background: %s; padding: 12px; border-radius: 7px; font-size: 13px; }
-            QLineEdit, QComboBox, QListWidget { background: %s; border: 1px solid %s; border-radius: 6px; padding: 8px; }
+            QLineEdit, QComboBox, QListWidget, QTextEdit { background: %s; border: 1px solid %s; border-radius: 6px; padding: 8px; }
             QPushButton { border: 1px solid %s; border-radius: 6px; padding: 9px 16px; }
             QPushButton:hover { background: %s; }
             QPushButton#connect, QPushButton#install, QPushButton#confirm-storage, QPushButton#open-panel { background: %s; color: %s; font-weight: 600; }

@@ -1,6 +1,8 @@
 """Pre-confirmation trust/closure checks; no hardware authority or target writes."""
 from pathlib import Path
 import tempfile
+import subprocess
+from unittest.mock import patch
 import unittest
 
 from .native_lab import fixture, load_fixture, x509
@@ -32,9 +34,25 @@ class ProvisioningTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('seed_builder_qa', path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        actual = module.public_runtime()
         files = seed.members(self.verified.data)
         metadata = seed.load(files['etc/routerkit-seed/capsule/release.json'][1])
+        repository = self.root / 'source'
+        repository.mkdir()
+        for name in metadata['files']:
+            target = repository / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(files['lib/routerkit-seed/runtime/' + name][1])
+        def git(*args):
+            subprocess.run(['git', *args], cwd=repository, check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        git('init', '-q')
+        git('config', 'core.autocrlf', 'false')
+        git('config', 'user.name', 'RouterKit Test')
+        git('config', 'user.email', "163651322+AlexMyln@users.noreply.github.com")
+        git('add', '--', *metadata['files'])
+        git('commit', '-q', '-m', 'Synthetic standard package source')
+        with patch.object(module, 'ROOT', repository):
+            actual = module.public_runtime()
         self.assertEqual({name: seed.sha(data) for name, data in actual.items()},
                          {name: record['sha256'] for name, record in metadata['files'].items()})
 

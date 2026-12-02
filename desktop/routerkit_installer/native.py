@@ -56,7 +56,14 @@ class Native:
     def __init__(self, origin, *, allow_local_http=False, certificate=None):
         self.scheme, self.host, self.port = address(origin)
         require(self.scheme == "https" or allow_local_http is True, "LOCAL_HTTP_CONFIRMATION_REQUIRED")
-        self.context = ssl.create_default_context(cafile=str(certificate) if certificate else None)
+        from .native_tls import Certificate, origin as tls_origin
+        if certificate is not None:
+            if not isinstance(certificate, Certificate):
+                certificate = Certificate.read(origin, certificate)
+            require(certificate.origin == tls_origin(origin), 'TLS_ENROLLMENT_ORIGIN_CHANGED')
+        self.context = certificate.context() if certificate else ssl.create_default_context()
+        self.certificate_sha256 = certificate.sha256 if certificate else None
+        self.expected_identity = None
         self.cookie = ""
         self.authenticated = False
 
@@ -89,6 +96,9 @@ class Native:
         try:
             connection.connect()
             wire = connection.sock
+            if self.scheme == 'https' and getattr(self, 'certificate_sha256', None):
+                require(hashlib.sha256(wire.getpeercert(binary_form=True)).hexdigest() == self.certificate_sha256,
+                        'TLS_ENROLLMENT_CERTIFICATE_CHANGED')
             def expire():
                 try:
                     wire.shutdown(socket.SHUT_RDWR)
@@ -119,6 +129,8 @@ class Native:
                     for k, v in jar.items()), "AUTH_SCHEMA_UNPROVEN")
                 self.cookie = "; ".join(k + "=" + v.value for k, v in jar.items())
             return response.status, {k.lower(): v for k, v in pairs}, body
+        except ssl.SSLCertVerificationError:
+            raise InstallError('TLS_CERTIFICATE_VERIFICATION_FAILED') from None
         except (OSError, http.client.HTTPException, ValueError):
             raise InstallError("NATIVE_CONNECTION_FAILED") from None
         finally:
@@ -136,6 +148,8 @@ class Native:
             status, _, _ = self._wire("POST", "/auth", {"login": login, "password": response})
             require(status == 200, "AUTH_REJECTED")
             self.authenticated = True
+            if getattr(self, 'expected_identity', None):
+                require(self.identity()['identity_sha256'] == self.expected_identity, 'TLS_ENROLLMENT_TARGET_CHANGED')
         except BaseException:
             self.close()
             raise

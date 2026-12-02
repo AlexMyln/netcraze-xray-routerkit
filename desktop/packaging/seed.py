@@ -14,18 +14,41 @@ import routerkit_seed as seed
 
 def source_commit(root=ROOT):
     """A seed must not claim HEAD provenance for uncommitted tracked input."""
-    status = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root,
+    status = subprocess.run(["git", "--no-replace-objects", "diff", "--quiet", "HEAD", "--"], cwd=root,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     seed.need(status.returncode == 0, "COMMITTED_SOURCE_REQUIRED")
-    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+    return subprocess.check_output(["git", "--no-replace-objects", "rev-parse", "HEAD"], cwd=root).decode().strip()
+
+
+def committed_files(names, commit):
+    """Canonical Git blobs, never checkout filters or line-ending conversion."""
+    names = list(names)
+    if len(names) != len(set(names)) or any(not n or '\n' in n or '\r' in n for n in names):
+        raise RuntimeError('COMMITTED_SOURCE_REQUIRED')
+    raw = subprocess.check_output(['git', '--no-replace-objects', 'cat-file', '--batch'], cwd=ROOT,
+        input=''.join(commit + ':' + name + '\n' for name in names).encode())
+    result, offset = {}, 0
+    for name in names:
+        end = raw.find(b'\n', offset)
+        fields = raw[offset:end].split()
+        if end < offset or len(fields) != 3 or fields[1] != b'blob' or not fields[2].isdigit():
+            raise RuntimeError('COMMITTED_SOURCE_REQUIRED')
+        size = int(fields[2])
+        if size > 16 * 1024 * 1024 or end + size + 1 >= len(raw) or raw[end + size + 1:end + size + 2] != b'\n':
+            raise RuntimeError('COMMITTED_SOURCE_REQUIRED')
+        result[name] = raw[end + 1:end + size + 1]
+        offset = end + size + 2
+    if offset != len(raw):
+        raise RuntimeError('COMMITTED_SOURCE_REQUIRED')
+    return result
 
 
 def public_runtime():
     import routerkit_package_schema as package_schema
-    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+    names = subprocess.check_output(["git", "--no-replace-objects", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
     # Exactly the standard runtime tree. The Entware lock is already carried at
     # etc/routerkit-seed/lock.json, outside the independently signed capsule.
-    return {n: (ROOT / n).read_bytes() for n in names if package_schema.allowed_content(n)}
+    return committed_files([n for n in names if package_schema.allowed_content(n)], source_commit(ROOT))
 
 
 def main():
@@ -38,7 +61,7 @@ def main():
     commit = source_commit()
     args.cache.mkdir(parents=True, exist_ok=True, mode=0o700)
     args.output.mkdir(parents=True, exist_ok=True, mode=0o700)
-    lock_data = (ROOT / "manifests/entware-seed.json").read_bytes()
+    lock_data = committed_files(["manifests/entware-seed.json"], commit)["manifests/entware-seed.json"]
     lock = seed.lock_validate(seed.load(lock_data))
     def obtain(record):
         path = args.cache / record["sha256"]
@@ -49,7 +72,7 @@ def main():
         return record["sha256"], data
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         data = dict(pool.map(obtain, seed.artifact_records(lock)))
-    scripts = {p.name: p.read_bytes() for p in (ROOT / "desktop/seed").iterdir() if p.is_file()}
+    scripts = {n: committed_files(["desktop/seed/" + n], commit)["desktop/seed/" + n] for n in seed.BOOTSTRAP_PATHS}
     public = public_runtime()
     capsule = None
     if args.runtime_capsule:

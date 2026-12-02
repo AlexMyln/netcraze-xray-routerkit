@@ -82,7 +82,7 @@ class GuiTests(unittest.TestCase):
             self.window.grab().save(str(path / (name + ".png")))
 
     def login(self):
-        self.window.address.setText("http://192.0.2.1")
+        self.window.address.setText("http://192.168.1.1")
         self.window.login.setText(USER)
         self.window.password.setText(SECRET)
         QTest.mouseClick(self.window.connect_button, Qt.LeftButton)
@@ -98,6 +98,7 @@ class GuiTests(unittest.TestCase):
         self.assertIn("Синтетический", self.window.notice.text())
         self.assertEqual(self.window.disks.currentIndex(), 0)
         self.window.disks.setCurrentIndex(1)
+        self.idle()
         self.window.erase.setChecked(True)
         self.window.reboot.setChecked(True)
         self.capture("03-storage")

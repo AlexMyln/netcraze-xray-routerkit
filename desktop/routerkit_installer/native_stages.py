@@ -138,6 +138,15 @@ class NativeStages:
             self.save(state)
             return value
 
+    def storage_plan(self, value, binding):
+        state = self.state()
+        require(disk_binding(value, binding['usb']['id']) == binding, 'TARGET_OR_USB_CHANGED')
+        plan = self.api.storage_plan(state['target'], binding['usb']['id'])
+        require({k: plan['disk'][k] for k in ('id', 'serial', 'bytes')} ==
+                {k: binding['usb'][k] for k in ('id', 'serial', 'bytes')}
+                and str(plan['disk']['port']) == binding['usb']['port'], 'TARGET_OR_USB_CHANGED')
+        return plan
+
     def eligible(self, value):
         self.api._gate(self.state()['target'], 'snapshot')
 
@@ -248,7 +257,7 @@ class NativeStages:
             require(stage in STAGES and disk_binding(self._snapshot(state), args['binding']['usb']['id']) == args['binding'], 'TARGET_OR_USB_CHANGED')
             job = {'id': identifier, 'stage': stage, 'request_digest': digest(request), 'binding': args['binding'],
                    'steps': {}, 'state': 'running', 'result': None,
-                   'devices': args.get('devices'), 'previous_boot': args.get('previous_boot')}
+                   'devices': args.get('devices'), 'previous_boot': args.get('previous_boot'), 'storage_plan': args.get('storage_plan')}
             state['jobs'][identifier] = job
             self.save(state)
             return self.advance(state, job, args)
@@ -289,7 +298,10 @@ class NativeStages:
             result = {'components': current['components']}
         elif stage == 'format':
             disk = schema.external(self.api.inventory(), job['binding']['usb']['id'])
-            value = once('format', lambda i: self.api.initialize(i, exact, disk['id'], schema.identity(disk)), self.api.format_status)
+            plan = job.get('storage_plan')
+            if plan is not None and any(p['state'] == 'MOUNTED' for p in plan['partitions']):
+                once('unmount', lambda i: self.api.unmount(i, exact, plan), self.api.unmount_status)
+            value = once('format', lambda i: self.api.initialize(i, exact, disk['id'], schema.identity(disk), storage_plan=plan, unmount_id=job['steps'].get('unmount', {}).get('id')), self.api.format_status)
             state['volume'] = value['volume']
             result = {'disk': disk['id'], 'filesystem': 'ext4', 'volume': value['volume']}
         elif stage == 'upload':
