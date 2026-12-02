@@ -2,6 +2,8 @@
 
 [Русский](firmware-canary.ru.md) · [Matrix](firmware-compatibility.md) · [Live runbook](../live-install-runbook.md)
 
+[Source-only fault lab and future scenarios](canary-fault-harness.md).
+
 This is a prepared procedure, not a hardware result. No isolated canary was
 available on 2026-12-01. Use one nonproduction router, dedicated USB and explicitly
 selected expendable client. Agree management/recovery access and a bounded window
