@@ -124,3 +124,7 @@ frozen control-v1. Keep product/security/target/TLS/signature/lock/recovery gate
 The lab lives entirely under `tests/hardware/`, which both current runtime package
 and portable GUI payload allowlists exclude. Regression tests enforce that boundary.
 No changes to the desktop, seed or panel owners are required by this harness.
+
+Git object reads disable replace refs. Terminal completion receipts have a strict
+schema and expected result bound to the entire plan hash; empty, truncated, foreign
+or incorrectly typed receipts block the terminal hint and cannot authorize replay.

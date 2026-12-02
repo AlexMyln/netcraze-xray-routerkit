@@ -86,7 +86,7 @@ class FaultHarnessTests(unittest.TestCase):
                 self.assertEqual(self.lab.digest(journal.read_bytes()), self.read("interrupted.json")["journal_sha256"])
                 result = self.cli("recover")
                 self.assertEqual(result["status"], "SYNTHETIC_PASS")
-                complete = self.read("complete.json")
+                complete = self.read("complete.json")["result"]
                 self.assertEqual(complete["recovery"]["side"], "after" if phase == "committed" else "before")
                 self.assertEqual(complete["recovery"]["starts"], 0)
                 self.assertFalse(complete["fresh_process_repeat"]["recovered"])
@@ -103,7 +103,7 @@ class FaultHarnessTests(unittest.TestCase):
     def test_update_rollback_full_tuple_floor_and_disabled_autostart(self):
         self.prepare("update-rollback")
         self.assertEqual(self.cli("run")["status"], "SYNTHETIC_PASS")
-        self.assertEqual(self.read("complete.json"), {"updated": True, "rolled_back": True, "tuple_verified": True,
+        self.assertEqual(self.read("complete.json")["result"], {"updated": True, "rolled_back": True, "tuple_verified": True,
                          "sequence_floor_preserved": True, "disabled_autostart_preserved": True})
         self.cli("run", ok=False)  # no second update/rollback replay
         self.cli("recover", ok=False)
@@ -140,6 +140,49 @@ class FaultHarnessTests(unittest.TestCase):
         (self.root / "plan.json").write_bytes(self.lab.encode(value))
         self.cli("run", ok=False)
         self.assertFalse((self.root / "run-intent.json").exists())
+
+    def test_git_replace_ref_cannot_substitute_exact_reviewed_commit(self):
+        replacement_repo = self.parent / "replacement-source"
+        shutil.copytree(self.repo, replacement_repo, ignore=shutil.ignore_patterns("__pycache__"))
+        env = dict(os.environ, GIT_AUTHOR_NAME="AlexMyln", GIT_COMMITTER_NAME="AlexMyln",
+                   GIT_AUTHOR_EMAIL="163651322+AlexMyln@users.noreply.github.com",
+                   GIT_COMMITTER_EMAIL="163651322+AlexMyln@users.noreply.github.com")
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=replacement_repo, env=env, stderr=subprocess.DEVNULL)
+        worker = replacement_repo / "tests/hardware/routerkit_canary_worker.py"
+        worker.write_bytes(worker.read_bytes() + b"\n# unreviewed replacement object\n")
+        git("add", "tests/hardware/routerkit_canary_worker.py")
+        git("commit", "-m", "Synthetic replacement fixture")
+        replacement = git("rev-parse", "HEAD").decode().strip()
+        git("replace", self.revision, replacement)
+        git("checkout", "--detach", self.revision)
+        self.assertFalse(git("status", "--porcelain"))
+        self.assertIn(b"unreviewed replacement object", git("show", self.revision + ":tests/hardware/routerkit_canary_worker.py"))
+        with patch.object(self.lab, "REPO", replacement_repo):
+            with self.assertRaisesRegex(self.lab.LabError, "CLEAN_COMMITTED_CHECKOUT_REQUIRED|SOURCE_DRIFT"):
+                self.lab.source_identity(self.revision)
+
+    def test_terminal_receipt_truncation_shape_types_and_plan_binding(self):
+        self.prepare("update-rollback")
+        self.cli("run")
+        path = self.root / "complete.json"
+        original = path.read_bytes()
+        valid = json.loads(original)
+        wrong_plan = dict(valid, plan_sha256="0" * 64)
+        wrong_scenario = dict(valid, scenario="update-committed")
+        wrong_result = dict(valid, result={"updated": True})
+        wrong_type = dict(valid, result=dict(valid["result"], updated=1))
+        extra = dict(valid, unknown=True)
+        payloads = [b"", original[:len(original)//2], b"invalid-json", b"null", b"{}",
+                    *(self.lab.encode(v) for v in (wrong_plan, wrong_scenario, wrong_result, wrong_type, extra))]
+        for payload in payloads:
+            with self.subTest(payload_length=len(payload)):
+                path.write_bytes(payload)
+                value = self.cli("inspect", ok=False)
+                self.assertEqual(value["status"], "BLOCKED_INSPECT_PRIVATE_RECEIPTS_NO_REPLAY")
+                self.assertEqual(value["reason"], "COMPLETE_RECEIPT_INVALID")
+        path.write_bytes(original)
+        self.assertEqual(self.cli("inspect")["status"], "SYNTHETIC_COMPLETE_RECEIPT_PRESENT")
 
     def test_hardware_scope_extra_commands_and_root_rebinding_refused(self):
         with self.assertRaisesRegex(self.lab.LabError, "SYNTHETIC_SCOPE_REQUIRED"):

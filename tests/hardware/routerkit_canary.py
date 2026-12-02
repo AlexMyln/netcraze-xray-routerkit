@@ -139,7 +139,7 @@ def write(path, value):
     sync(path.parent)
 
 def git(*args):
-    result = subprocess.run(["git", "-C", str(REPO), *args], stdin=subprocess.DEVNULL,
+    result = subprocess.run(["git", "--no-replace-objects", "-C", str(REPO), *args], stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
     require(result.returncode == 0, "FULL_REVIEWED_CHECKOUT_REQUIRED")
     return result.stdout
@@ -300,7 +300,7 @@ def run(root):
         write(root / "run-intent.json", {"plan_sha256": digest(encode(plan)), "action": "start-once"})
         if plan["phase"] is None:
             result = child(root, plan, "roundtrip")
-            write(root / "complete.json", result)
+            write_completion(root, plan, result)
             return public_result("SYNTHETIC_PASS")
         child(root, plan, "interrupt", pause=True)
         return public_result("INTERRUPTED_RECOVERY_REQUIRED")
@@ -319,18 +319,39 @@ def recover(root):
         # replacements. This is synthetic boot=True, never actual boot evidence.
         repeated = child(root, plan, "verify")
         require(repeated == dict(result, recovered=False, binary_writes=0), "RECOVERY_NOT_IDEMPOTENT")
-        write(root / "complete.json", {"recovery": result, "fresh_process_repeat": repeated})
+        write_completion(root, plan, {"recovery": result, "fresh_process_repeat": repeated})
         return public_result("SYNTHETIC_PASS")
 
 def public_result(status):
     return {"schema": SCHEMA, "status": status, "evidence_kind": "synthetic-process",
             "hardware_validated": False, "hardware_acceptance": "not_tested", "production_authority": False}
 
+def expected_completion(plan):
+    if plan["phase"] is None:
+        result = {"updated": True, "rolled_back": True, "tuple_verified": True,
+                  "disabled_autostart_preserved": True, "sequence_floor_preserved": True}
+    else:
+        recovered = {"recovered": True, "side": "after" if plan["phase"] == "committed" else "before",
+                     "starts": 0, "tuple_verified": True}
+        result = {"recovery": recovered, "fresh_process_repeat": dict(recovered, recovered=False, binary_writes=0)}
+    return {"schema": "routerkit.canary-complete.v1", "plan_sha256": digest(encode(plan)),
+            "scenario": plan["scenario"], "result": result, "hardware_validated": False}
+
+def write_completion(root, plan, result):
+    expected = expected_completion(plan)
+    # Canonical JSON equality is type-strict (True must not accept integer 1).
+    require(encode(result) == encode(expected["result"]), "COMPLETION_RESULT_UNPROVEN")
+    write(root / "complete.json", expected)
+
 def inspect(root):
     root = Path(root)
-    load_plan(root)
+    plan = load_plan(root)
     if (root / "complete.json").exists():
-        read(root / "complete.json")
+        try:
+            value = decode(read(root / "complete.json"))
+        except (ValueError, UnicodeError, RecursionError):
+            raise LabError("COMPLETE_RECEIPT_INVALID") from None
+        require(encode(value) == encode(expected_completion(plan)), "COMPLETE_RECEIPT_INVALID")
         return public_result("SYNTHETIC_COMPLETE_RECEIPT_PRESENT")
     if (root / "recover-intent.json").exists():
         return public_result("UNKNOWN_RECOVERY_OUTCOME_NO_REPLAY")

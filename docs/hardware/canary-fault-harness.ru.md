@@ -124,3 +124,7 @@ TLS/signature/lock/recovery gates сохраняются.
 Lab целиком в `tests/hardware/`, который исключён текущими runtime package и portable
 GUI payload allowlists. Эту границу защищают regression tests. Изменений desktop,
 seed или panel owners этот harness не требует.
+
+Git object reads игнорируют replace refs. Terminal completion receipt имеет строгую
+схему и ожидаемый result, связанный hash всего plan; пустой, обрезанный, чужой или
+неверно типизированный receipt блокирует terminal hint и не разрешает replay.
