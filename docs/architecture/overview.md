@@ -2,7 +2,7 @@
 
 [Русский](overview.ru.md) · [Documentation](../README.md)
 
-This page describes the repository after the subscription/runtime/install fixes. It separates implemented behavior from the [planned next stages](../roadmap.md); it makes no new hardware acceptance claim.
+This page describes current source ownership and the remaining acceptance gates. It separates implemented behavior from the [planned next stages](../roadmap.md); it makes no new hardware acceptance claim.
 
 The [package updater](update-transaction.md) adds authenticated release metadata, immutable runtime generations, a shared mutation lock and stable pre-import/boot recovery. These guarantees apply to adopted package transactions; legacy install/bootstrap/subscription operations below retain their own narrower rollback scope. No production channel or new hardware acceptance is supplied.
 
@@ -69,6 +69,7 @@ Native operations use protected snapshots, RouterKit's resolved minimal delta, r
 
 - The [platform manifest and audit](../hardware/platform-compatibility.md) are a static snapshot reviewed on 2026-08-23; their source-ready labels are not hardware validation.
 - The [2026-09-09 NC-3812 postmortem](../postmortems/2026-09-09-nc3812-live-install.md) records installation and reboot recovery on NetcrazeOS 5.1.5. Its issue state is historical; later scanner fixes do not rewrite that event.
+- The [2026-09-30 preliminary 5.1.6 observations](../hardware/nc3812-netcrazeos-5.1.6-readonly-observation.md) are historical read-only reports. They add no native selector or current runtime/write/reboot acceptance.
 - The [2026-10-31 subscription record](../hardware/subscription-refresh-acceptance-2026-10-31.md) records bounded worker/cron checks on an existing runtime, with no new reboot or real-client acceptance.
 - The newer shared-scanner/config-install changes have offline/synthetic regression and CI evidence. Those checks do not extend the dated hardware records to every revision, model or firmware.
 
@@ -78,8 +79,57 @@ The [2026-12-01 firmware ledger/matrix](../hardware/firmware-compatibility.md) a
 
 ## Entware panel
 
-The [VPN/update panel](../panel.md) uses common CLI actions and the existing updater/native owners. HTTPS/auth, detached durable jobs, stable pre-import recovery dispatch and supervisor generation handoff are implemented in source with synthetic/browser evidence. Control-v1 is unchanged. Local access needs no cloud DNS; native remote HTTPS remains an explicit capability handoff.
+The [VPN/update panel](../panel.md) uses common CLI actions and the existing updater/native owners. HTTPS/auth, detached durable jobs, stable pre-import recovery dispatch and supervisor generation handoff are implemented in source with synthetic/browser evidence. Control-v1 is unchanged. Package closure checks preserve complete legacy panel generations while requiring the remote helper for generations whose verified source imports it; rollback does not silently drop that dependency. Local access needs no cloud DNS.
+
+The [protected optional remote request/read-only plan](../panel-remote-access.md)
+is implemented in source (PR #66). Its request binds the accepted active generation, LAN origin and TLS
+certificate, with explicit cloud/domain/native-HTTPS consent. The plan contains
+typed properties and blockers, no executable delta; configured, native mutation,
+save and external-origin activation remain false. Cancelling intent cannot
+disable an independently configured exposure. Native executor, upstream CA/name
+validation, native authentication and protected external Host/Origin activation
+remain unimplemented acceptance gates. LAN authentication and origin checks
+remain independent; forwarded identity cannot authenticate the panel.
 
 ## Desktop first installation
 
 The [Windows/Linux native Qt adapter](desktop-installer.md) connects a private durable stage machine, typed native API, signed offline seed and target-worker delegation to these same owners. Read-only reconnect, fresh-process/window resume and full synthetic native/seed GUI flow are implemented. Source/build proof is separate from release trust provisioning and exact hardware acceptance. The public preview enables native auth/version diagnostics only; no real-router write or workstation `/opt` execution is available.
+
+## Source-only recovery laboratory
+
+The [fault laboratory](../hardware/canary-fault-harness.md) is test source under
+`tests/hardware/`, excluded from installed runtime and GUI payloads. Offline campaign
+plans reconstruct the owning firmware packet and retain not-tested hardware
+cells with a bounded window and cleanup reserve. The unprivileged POSIX lab
+binds committed source, a private root and one child it creates. It observes
+a journal phase written by the real updater, interrupts only that owned child,
+then checks frozen fresh-process recovery and the complete synthetic tuple.
+Unknown run/recovery outcomes prohibit replay.
+
+This is host-filesystem/process evidence, not a hardware fault harness. No
+target instrumentation, transport, arbitrary PID/command, journal fabrication,
+router USB durability or boot/traffic acceptance is supplied. Current hardware
+cells and production trust/channel/release remain open.
+
+## Pending desktop continuation and build invariant
+
+PR #68 proposes an immutable reviewed disk/partition/UUID plan for an unused
+auto-mounted USB, with separate signed per-operation storage-unmount acceptance,
+write-ahead receipt, read-back and completed-unmount proof before initialization.
+Unknown/no-op/partial outcomes cannot authorize replay. Existing OPKG, in-use
+storage and target/USB drift remain refusals.
+
+Its first native TLS enrollment uses an independently obtained public leaf,
+explicit fingerprint confirmation, time validity and IP SAN checks, standard
+certificate/hostname verification, and an exact leaf check before HTTP/auth.
+Private per-origin trust binds the authenticated target identity across restart;
+it supplies no OS/browser CA, network TOFU or automatic certificate rotation.
+
+That source work is pending integration. Its Windows artifact correction must
+materialize raw committed Git blobs with replacement refs disabled, preserve
+committed bytes and existing archive mode rules, and reject tracked drift.
+Runtime, seed and package
+verifiers must keep exact byte/hash checks: line-ending normalization is not
+a verifier compatibility path. A build proof cannot supply release authority
+or exact per-operation hardware acceptance. See the
+[source reconciliation](../reviews/continuation-source.md).

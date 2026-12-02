@@ -442,3 +442,46 @@ The Windows/Linux Qt source/synthetic preview is documented in [its contract](do
 The [native/seed source contract](docs/architecture/native-seed.md) connects the GUI to typed operations and an offline pinned closure, not hardware acceptance. Never turn an unsigned seed candidate or a successful QEMU userspace test into delivery authority. Preserve exact component catalog/build checks, no-replay native journals, target UUID revalidation, private TLS enrollment and fresh frozen dispatch after adoption. `Session` retries reads only; fresh-process resume requires login and exact binding. The selected bundle supplies no trust keys. Verify its entire v2 seed/runtime closure before USB confirmation and re-read uploaded bytes before OPKG activation. Unknown outcomes prohibit replay. Public GUI remains diagnostic until release provisioning and exact hardware acceptance are supplied.
 
 [Offline provisioning tooling](docs/install-bundle-provisioning.md) accepts independent public pins and an external detached signature, never a private key. Preserve seed-purpose signing bytes, exact source/bootstrap/installer/IPK reconstruction, private atomic outputs and no-overwrite semantics. Empty acceptance permits offline verification only; it cannot embed a test authority in an executable or authorize native writes. Test signers stay ephemeral/private and outside artifacts. Do not fabricate hardware rows or run the provisioned binary branch without real acceptance. Default CI builds remain unprovisioned previews.
+
+
+## 18. Continuation boundaries: storage, trust, remote preparation and faults
+
+For mounted-storage preparation, require an immutable reviewed target/disk/
+partition/UUID plan and separately signed per-operation storage-unmount
+acceptance. Retain write-ahead receipts, completed-unmount proof and exact
+read-back before initialization. No-op, partial, unknown or changed identity
+must stop without replay; initialization acceptance alone never authorizes
+unmount or erasure of an existing installation.
+
+First native TLS enrollment requires an independently trusted public leaf,
+explicit origin/fingerprint confirmation, time/IP-SAN and ordinary certificate/
+hostname verification, exact peer leaf before HTTP/auth, and private
+authenticated-target identity binding. Keep trust per origin; no network TOFU,
+OS/browser root installation, automatic rotation or address rebinding.
+This does not establish final panel browser trust or seed/runtime authority.
+
+Build source must use raw committed Git blobs with replacement refs disabled,
+preserving exact bytes and existing archive mode rules, and rejecting tracked
+drift. Do not weaken
+runtime/seed/package byte/hash verifiers with line-ending normalization to
+accommodate a platform checkout. A passing artifact/build remains source proof.
+
+Optional remote request/planning must remain protected and explicitly scoped.
+A read-only projection, matching snapshot or saved intent never authorizes
+native writes/save or activates external Host/Origin. If the native executor,
+upstream CA/name validation, authentication or protected origin enrollment is
+absent, report configured=false and the exact handoff. Cancelling intent is
+not disabling exposure owned elsewhere. No cloud/domain enablement is implicit.
+
+The [POSIX fault lab](docs/hardware/canary-fault-harness.md) and bounded campaign
+plans are source-only. Its owned synthetic child is not a target executor.
+Never attach it to a router/PID/transport or fabricate a durable journal.
+Unknown outcomes prohibit replay. Actual target phase instrumentation, isolated
+hardware/USB/power-loss/client/boot evidence and reviewed acceptance remain
+required; no synthetic receipt may populate the hardware ledger.
+
+PR68 integration status is tracked in the
+[dated source reconciliation](docs/reviews/continuation-source.md). The remote
+request/plan source does not implement native remote access;
+these invariants do not advertise pending desktop work as merged. Production
+provisioning, channel/package/release and roadmap item 7 remain outside this work.
