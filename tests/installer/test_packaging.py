@@ -29,6 +29,98 @@ AVAILABLE = importlib.util.find_spec("PyInstaller") is not None
 
 
 class PayloadTests(unittest.TestCase):
+    def test_delivery_uses_committed_blobs_from_git_clean_crlf_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            def git(*args):
+                return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.DEVNULL)
+            git('init', '-q')
+            git('config', 'user.name', 'RouterKit Test')
+            git('config', 'user.email', "163651322+AlexMyln@users.noreply.github.com")
+            git('config', 'core.autocrlf', 'true')
+            names = ['scripts/routerkit.py', 'scripts/routerkit_first_install.py',
+                     'scripts/routerkit_control.py', 'manifests/xray-artifacts.json']
+            auxiliary = ['desktop/seed/start', 'desktop/requirements.lock', 'manifests/entware-seed.json']
+            for name in names + auxiliary:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'canonical-fixture\n')
+            git('add', '--', *names, *auxiliary)
+            git('commit', '-q', '-m', 'Synthetic committed byte fixture')
+            expected = {name: git('show', 'HEAD:' + name) for name in names + auxiliary}
+            (root / 'scripts/operator.py').write_bytes(b'untracked operator fixture\n')
+            for name in names + auxiliary:
+                (root / name).write_bytes(b'canonical-fixture\r\n')
+            self.assertEqual(subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--'], cwd=root).returncode, 0)
+            for owner in (build, seed_build):
+                with self.subTest(owner=owner.__name__), patch.object(owner, 'ROOT', root):
+                    if owner is build:
+                        destination = root / 'delivery'
+                        records = owner.payload(destination)
+                        delivered = {name: (destination / name).read_bytes() for name in records}
+                    else:
+                        delivered = owner.public_runtime()
+                    expected_names = set(names) | ({'manifests/entware-seed.json'} if owner is build else set())
+                    self.assertEqual(set(delivered), expected_names)
+                    self.assertEqual(owner.committed_files(auxiliary, owner.source_commit(root)),
+                                     {name: expected[name] for name in auxiliary})
+                    for name, data in delivered.items():
+                        self.assertEqual(data, expected[name])
+                        self.assertEqual((root / name).read_bytes(), b'canonical-fixture\r\n')
+
+    def test_replace_refs_cannot_substitute_committed_pin_or_delivery(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            def git(*args, data=None):
+                return subprocess.check_output(['git', *args], cwd=root, input=data, stderr=subprocess.DEVNULL)
+            git('init', '-q')
+            git('config', 'user.name', 'RouterKit Test')
+            git('config', 'user.email', "163651322+AlexMyln@users.noreply.github.com")
+            git('config', 'core.autocrlf', 'false')
+            names = ['scripts/routerkit.py', 'scripts/routerkit_first_install.py',
+                     'scripts/routerkit_control.py', 'manifests/xray-artifacts.json']
+            original = b'canonical source fixture\n'
+            substituted = b'replacement source fixture\n'
+            for name in names:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(original)
+            git('add', '--', *names)
+            git('commit', '-q', '-m', 'Synthetic immutable source')
+            head = git('rev-parse', 'HEAD').decode().strip()
+            original_blob = git('rev-parse', 'HEAD:' + names[0]).decode().strip()
+            replacement_blob = git('hash-object', '-w', '--stdin', data=substituted).decode().strip()
+            git('update-index', '--cacheinfo', '100644', replacement_blob, names[0])
+            tree = git('write-tree').decode().strip()
+            replacement_commit = git('commit-tree', tree, '-p', head, '-m', 'Synthetic replacement').decode().strip()
+            (root / names[0]).write_bytes(substituted)
+            git('replace', head, replacement_commit)
+            # This forged tree is Git-clean only when replacement refs are honored.
+            self.assertEqual(subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--'], cwd=root).returncode, 0)
+            for owner in (build, seed_build):
+                with self.subTest(owner=owner.__name__, boundary='dirty-original-tree'):
+                    with self.assertRaisesRegex(Exception, 'COMMITTED_SOURCE_REQUIRED'):
+                        owner.source_commit(root)
+            git('--no-replace-objects', 'read-tree', head)
+            (root / names[0]).write_bytes(original)
+            for boundary in ('commit', 'blob'):
+                if boundary == 'blob':
+                    git('replace', '-d', head)
+                    git('replace', original_blob, replacement_blob)
+                self.assertEqual(git('show', head + ':' + names[0]), substituted)
+                for owner in (build, seed_build):
+                    with self.subTest(owner=owner.__name__, boundary=boundary), patch.object(owner, 'ROOT', root):
+                        self.assertEqual(owner.source_commit(root), head)
+                        self.assertEqual(owner.committed_files([names[0]], head)[names[0]], original)
+                        if owner is build:
+                            destination = root / ('delivery-' + boundary)
+                            delivered = owner.payload(destination)
+                            self.assertEqual((destination / names[0]).read_bytes(), original)
+                        else:
+                            delivered = owner.public_runtime()
+                            self.assertEqual(delivered[names[0]], original)
+                        self.assertEqual(set(delivered), set(names))
+
     def test_builders_reject_uncommitted_source_but_preserve_untracked_operator_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

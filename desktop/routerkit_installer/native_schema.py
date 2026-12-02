@@ -9,7 +9,7 @@ from .errors import require
 
 REQUIRED = ("opkg", "ext", "ext-utils", "proxy")
 FIRMWARE = ("model", "title", "release", "firmware_release", "sandbox", "arch")
-OPERATIONS = ("snapshot", "checkpoint", "components", "components-commit", "initialize-ext4", "seed-upload",
+OPERATIONS = ("snapshot", "checkpoint", "components", "components-commit", "storage-unmount", "initialize-ext4", "seed-upload",
               "opkg-activate", "seed-enroll", "runtime-initrc", "runtime-reboot")
 
 
@@ -132,6 +132,27 @@ def external(inventory, identifier, owned_volume=None):
 
 def identity(disk):
     return {k: disk[k] for k in ("id", "serial", "port", "bytes", "bus", "removable", "ejectable")}
+
+
+def storage_plan(inventory, identifier, *, pending=False):
+    """Only unused, stable external partitions; a plan is not write authority."""
+    disk = external(inventory, identifier)
+    parts = disk['partitions']
+    require(all(not p['used_by'] and p['state'] in (('MOUNTED', 'UNMOUNTED', 'UNMOUNTING') if pending else ('MOUNTED', 'UNMOUNTED'))
+                and p['fstype'] in ('ntfs', 'fat', 'vfat', 'exfat', 'ext4', 'swap')
+                and re.fullmatch(r'[A-Za-z0-9-]{1,64}', p['uuid'])
+                and (p['fstype'] != 'swap' or p['state'] == 'UNMOUNTED') for p in parts), 'MOUNTED_STORAGE_HANDOFF')
+    # system.mount addresses a UUID globally. Never touch an ambiguous volume.
+    uuids = [p['uuid'] for p in parts]
+    require(len(set(uuids)) == len(uuids) and all(sum(p['uuid'] == uuid for d in inventory
+            for p in d['partitions']) == 1 for uuid in uuids), 'USB_IDENTITY_AMBIGUOUS')
+    return {'schema': 'routerkit.usb-plan.v1', 'disk': identity(disk),
+            'partitions': sorted(parts, key=lambda p: p['id']), 'preset': 'ext4',
+            'erase_all_data': True}
+
+
+def unmounted_plan(plan):
+    return {**plan, 'partitions': [{**p, 'state': 'UNMOUNTED'} for p in plan['partitions']]}
 
 
 def initialized(disk, previous, owned_volume=None):

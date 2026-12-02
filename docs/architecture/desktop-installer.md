@@ -83,7 +83,11 @@ belongs to its typed component job and does not replace final runtime recovery.
 
 Before any operation the core checks ordinary WAN/route/DNS/LAN/Wi-Fi/management,
 the exact router/build/architecture and selected USB id/serial/port/size. Internal,
-system, ambiguous, mounted or existing `/opt` targets cannot be formatted.
+system, ambiguous, in-use or existing `/opt` targets cannot be formatted.
+An unused auto-mounted USB is eligible only through the explicit partition/UUID
+plan and separately accepted `storage-unmount` operation described in the
+[native contract](native-seed.md). Initialization still requires every partition
+to be unmounted; it never silently erases a mounted volume.
 Confirmation is explicit, never prechecked, bound to a freshly re-read inventory.
 The original saved/startup checkpoint precedes mutation; a running snapshot is
 not a substitute. The selected source digest, cron opt-in and device scope become
@@ -119,7 +123,9 @@ native accessible controls and hidden password/source entry. There is no embedde
 webview, browser CORS/LAN bypass, disabled TLS, global CA install or remote script.
 Native HTTP is an explicit diagnostic-only LAN choice. Sources never travel over
 that connection. HTTPS uses normal certificate/hostname validation or an
-explicitly supplied trusted certificate for that one connection.
+explicitly confirmed trusted certificate scoped to that one origin. Private trust
+retains its leaf hash and authenticated target identity across restarts; see
+[native trust](native-seed.md#auto-mounted-usb-and-first-native-tls-trust-source-continuation).
 
 Build closure is pinned by version **and wheel SHA-256**, including transitive
 PyInstaller dependencies. Each native runner builds its own executable. Packaging

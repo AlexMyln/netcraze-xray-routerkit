@@ -38,12 +38,26 @@ the workstation. The firmware matrix in
 separate PR #64 is not included in this branch; its later exact-tuple adapter
 must not infer support from build/version prefixes.
 
+## New USB preparation
+
+The USB page now shows an irreversible target-specific plan before the single
+erase consent: router/build, USB serial/port/size and exact partition UUIDs.
+Unused auto-mounted storage uses a separately accepted typed unmount, readback,
+then SWAP + EXT4 initialization. Busy/in-use/internal/system/ambiguous/existing
+OPKG targets remain blocked. A changed UUID or unknown operation cannot trigger
+another write. No desktop formatting or operator shell/Python/Git is required by
+this source GUI flow. Real media/component behavior is still an acceptance gate.
+
 ## Portable builds
 
 Maintainer GUI/seed builds require committed tracked source and recheck its
 identity before publishing output. Unstaged or staged changes return
 `COMMITTED_SOURCE_REQUIRED`; untracked operator files remain excluded. This
-keeps the recorded `source_commit` tied to the reviewed Git state.
+keeps the recorded `source_commit` tied to the reviewed Git state. Runtime,
+bootstrap and lock delivery reads canonical committed Git blobs, so a clean CRLF
+Windows checkout cannot change target bytes. Builder Git reads disable replace
+objects; local replacement refs cannot substitute the pinned source. Verifiers
+compare exact bytes without line-ending normalization.
 
 CI builds independently on Windows Server 2022 x64 and Ubuntu 22.04 x64 with
 CPython 3.12, pinned PySide6 Essentials 6.8.3 and PyInstaller 6.12.0. The target
@@ -84,9 +98,14 @@ The target keeps only protected source/bindings through existing subscription
 owners. Router admin credentials never become a panel password or a USB file.
 There is no telemetry, cloud relay, command console or raw native passthrough.
 
-HTTPS verifies certificates and hostnames. A certificate obtained through an
-independently trusted path may be selected for this connection; the app does not
-modify OS roots or accept an unverified certificate. Explicit optional LAN HTTP
+HTTPS verifies certificates and hostnames. Select one public PEM/DER certificate
+obtained through an independently trusted path, review the exact address/SHA-256/
+expiry and explicitly confirm the independent fingerprint check. The app checks
+IP SAN, validity and the exact leaf before authentication. Private per-origin
+trust survives restart and binds authenticated router identity; it does not
+modify OS/browser roots or accept a network TOFU certificate. Address, certificate
+or target identity changes require separate review. See the
+[native trust boundary](architecture/native-seed.md#auto-mounted-usb-and-first-native-tls-trust-source-continuation). Explicit optional LAN HTTP
 consent is for native login/diagnostics only, with a visible unencrypted-transport
 warning. It never enables HTTP artifact/source downloads or source provisioning.
 

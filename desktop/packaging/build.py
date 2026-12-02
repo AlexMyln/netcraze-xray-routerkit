@@ -28,11 +28,11 @@ def digest(data):
 
 def source_commit(root=ROOT):
     """Only committed tracked bytes may be labelled with the HEAD commit."""
-    status = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root,
+    status = subprocess.run(["git", "--no-replace-objects", "diff", "--quiet", "HEAD", "--"], cwd=root,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if status.returncode:
         raise RuntimeError("COMMITTED_SOURCE_REQUIRED")
-    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+    return subprocess.check_output(["git", "--no-replace-objects", "rev-parse", "HEAD"], cwd=root).decode().strip()
 
 
 def allowed(name):
@@ -42,11 +42,36 @@ def allowed(name):
         or name in ("assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"))
 
 
+def committed_files(names, commit):
+    """Canonical Git blobs, never checkout filters or line-ending conversion."""
+    names = list(names)
+    if len(names) != len(set(names)) or any(not n or '\n' in n or '\r' in n for n in names):
+        raise RuntimeError('COMMITTED_SOURCE_REQUIRED')
+    raw = subprocess.check_output(['git', '--no-replace-objects', 'cat-file', '--batch'], cwd=ROOT,
+        input=''.join(commit + ':' + name + '\n' for name in names).encode())
+    result, offset = {}, 0
+    for name in names:
+        end = raw.find(b'\n', offset)
+        fields = raw[offset:end].split()
+        if end < offset or len(fields) != 3 or fields[1] != b'blob' or not fields[2].isdigit():
+            raise RuntimeError('COMMITTED_SOURCE_REQUIRED')
+        size = int(fields[2])
+        if size > 16 * 1024 * 1024 or end + size + 1 >= len(raw) or raw[end + size + 1:end + size + 2] != b'\n':
+            raise RuntimeError('COMMITTED_SOURCE_REQUIRED')
+        result[name] = raw[end + 1:end + size + 1]
+        offset = end + size + 2
+    if offset != len(raw):
+        raise RuntimeError('COMMITTED_SOURCE_REQUIRED')
+    return result
+
+
 def payload(destination):
-    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+    names = subprocess.check_output(["git", "--no-replace-objects", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
     records = {}
-    for name in sorted(n for n in names if allowed(n)):
-        data = (ROOT / name).read_bytes()
+    public = sorted(n for n in names if allowed(n))
+    canonical = committed_files(public, source_commit(ROOT))
+    for name in public:
+        data = canonical[name]
         if list(guard.content_findings(data)) or guard.forbidden_path(name):
             raise RuntimeError("PUBLIC_PAYLOAD_REJECTED")
         path = destination / name
@@ -156,7 +181,7 @@ def main():
         bootstrap = {}
         from routerkit_seed import BOOTSTRAP_PATHS
         for name in BOOTSTRAP_PATHS:
-            data = (ROOT / 'desktop/seed' / name).read_bytes()
+            data = committed_files(['desktop/seed/' + name], commit)['desktop/seed/' + name]
             destination = base / 'seed-bootstrap' / name
             destination.parent.mkdir(exist_ok=True)
             destination.write_bytes(data)
@@ -167,7 +192,7 @@ def main():
             "native_write_contract": None, "entware_seed": None, "release_authority": None,
             "signed_package": None, "hardware_acceptance": [], "public_runtime": records,
             "xray_manifest_sha256": records["manifests/xray-artifacts.json"]["sha256"],
-            "dependency_lock_sha256": digest((ROOT / "desktop/requirements.lock").read_bytes()), "seed_bootstrap": bootstrap}
+            "dependency_lock_sha256": digest(committed_files(["desktop/requirements.lock"], commit)["desktop/requirements.lock"]), "seed_bootstrap": bootstrap}
         (base / "install-bundle.json").write_text(json.dumps(manifest, indent=2) + "\n")
         if args.provisioned_data:
             provision_data(base, args.provisioned_data, args.authority, args.installer)

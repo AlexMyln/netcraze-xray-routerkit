@@ -42,7 +42,7 @@ class NativeStageTests(unittest.TestCase):
 
     def confirm(self, engine):
         value = engine.discover()
-        engine.confirm(value, 'Media0', erase=True, components_reboot=True)
+        engine.confirm(value, 'Media0', erase=True, components_reboot=True, storage_plan=engine.storage_plan(value, 'Media0'))
 
     def test_vertical_native_seed_path_runs_common_worker_and_tls_panel_handoff(self):
         core = self.engine()
@@ -71,6 +71,72 @@ class NativeStageTests(unittest.TestCase):
             self.assertNotIn(SECRET, data)
             self.assertNotIn(self.params['panel_password'], data)
 
+    def mounted_usb(self):
+        self.lab.media['Media0']['partition'] = {'Partition1': {'id': 'Partition1', 'uuid': 'AABBCCDDEEFF0011',
+            'fstype': 'ntfs', 'state': 'MOUNTED', 'used-by': []}}
+
+    def test_new_automounted_usb_unmounts_once_and_resumes_lost_reply(self):
+        self.mounted_usb()
+        self.lab.drop = 'storage-unmount'
+        core = self.engine()
+        self.confirm(core)
+        plan = core.receipt()['storage_plan']
+        self.assertEqual(plan['partitions'][0]['uuid'], 'AABBCCDDEEFF0011')
+        self.assertEqual(core.apply(self.selection, **self.params)['result'], 'SYNTHETIC_COMPLETE')
+        self.assertEqual(self.lab.mutations.count('storage-unmount'), 1)
+        self.assertEqual(self.lab.mutations.count('format'), 1)
+        self.assertEqual(self.lab.media['Media1']['partition'], {})
+
+    def test_mounted_confirmation_requires_displayed_plan_and_rejects_stale_uuid(self):
+        self.mounted_usb()
+        core = self.engine()
+        value = core.discover()
+        with self.assertRaisesRegex(InstallError, 'STORAGE_CONFIRMATION_REQUIRED'):
+            core.confirm(value, 'Media0', erase=True, components_reboot=True)
+        self.assertIsNone(core.store.read())
+        plan = core.storage_plan(value, 'Media0')
+        self.lab.media['Media0']['partition']['Partition1']['uuid'] = 'REPLACED'
+        self.assertEqual(core.discover(), value)  # flat snapshot still identical
+        with self.assertRaisesRegex(InstallError, 'CONFIRMED_USB_PLAN_CHANGED'):
+            core.confirm(value, 'Media0', erase=True, components_reboot=True, storage_plan=plan)
+        self.assertIsNone(core.store.read())
+        self.assertEqual(self.lab.mutations, [])
+
+    def test_private_receipt_digest_binds_partition_plan(self):
+        self.mounted_usb()
+        core = self.engine()
+        self.confirm(core)
+        receipt = core.receipt()
+        receipt['storage_plan']['partitions'][0]['uuid'] = 'CHANGED'
+        core.store.write(receipt)
+        with self.assertRaisesRegex(InstallError, 'RECEIPT_INVALID'):
+            core.apply(self.selection, **self.params)
+        self.assertEqual(self.lab.mutations, [])
+
+    def test_new_automounted_usb_noop_cannot_advance_to_format(self):
+        self.mounted_usb()
+        self.lab.noop = 'storage-unmount'
+        core = self.engine()
+        self.confirm(core)
+        core.transport.timeout = .05
+        with self.assertRaisesRegex(InstallError, 'OPERATION_OUTCOME_UNKNOWN'):
+            core.apply(self.selection, **self.params)
+        self.assertNotIn('format', self.lab.mutations)
+        self.lab.noop = None
+        with self.assertRaisesRegex(InstallError, 'OPERATION_OUTCOME_UNKNOWN'):
+            self.engine().apply(self.selection, **self.params)
+        self.assertEqual(self.lab.mutations.count('storage-unmount'), 1)
+
+    def test_replaced_partition_after_confirmation_blocks_before_unmount_or_erase(self):
+        self.mounted_usb()
+        core = self.engine()
+        self.confirm(core)
+        self.lab.media['Media0']['partition']['Partition1']['uuid'] = 'REPLACED'
+        with self.assertRaisesRegex(InstallError, 'CONFIRMED_USB_PLAN_CHANGED'):
+            core.apply(self.selection, **self.params)
+        self.assertNotIn('storage-unmount', self.lab.mutations)
+        self.assertNotIn('format', self.lab.mutations)
+
     def test_public_policy_rejects_synthetic_authority_before_confirmation_or_write(self):
         public_seed = load_fixture(self.root / 'release', model_hardware=False)
         core = self.engine(public_seed)
@@ -96,6 +162,7 @@ class NativeStageTests(unittest.TestCase):
             self.assertEqual(len(self.lab.jobs.records), 4, fault)
 
     def test_fresh_process_resume_keeps_usb_and_immutable_scope_without_second_format(self):
+        self.mounted_usb()
         values = {'root': str(self.root), 'port': self.lab.native_server.server_port, 'desktop': str(self.store.directory),
                   'source': self.payload, 'password': self.params['panel_password'], 'crash_before': 'upload'}
         script = str(Path(__file__).with_name('native_resume_worker.py'))

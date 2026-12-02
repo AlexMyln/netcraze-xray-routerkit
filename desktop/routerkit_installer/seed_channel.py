@@ -32,6 +32,7 @@ class SeedChannel:
         self.token = value["token"]
         self.binding = {"target": exact, "volume": uuid}
         self.certificate_sha256 = hashlib.sha256(ssl.PEM_cert_to_DER_cert(value['certificate'])).hexdigest()
+        self.wire.certificate_sha256 = self.certificate_sha256
 
     def close(self):
         self.token = None

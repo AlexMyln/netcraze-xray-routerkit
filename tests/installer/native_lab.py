@@ -466,7 +466,15 @@ class NativeLab:
                         if kind == 'activate':
                             lab.start_seed()
                 elif 'system' in value:
-                    if 'reboot' in value['system']:
+                    if 'mount' in value['system']:
+                        kind = 'storage-unmount'
+                        expected = [{'filesystem': p['uuid'] + ':', 'no': True} for p in lab.media['Media0']['partition'].values() if p['state'] == 'MOUNTED']
+                        if value != {'system': {'mount': expected}}:
+                            return self.reply(400, {})
+                        if lab.noop != kind:
+                            for p in lab.media['Media0']['partition'].values():
+                                p['state'] = 'UNMOUNTED'
+                    elif 'reboot' in value['system']:
                         kind = 'reboot'
                         lab.reboot()
                     else:

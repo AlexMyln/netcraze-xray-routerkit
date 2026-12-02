@@ -49,7 +49,8 @@ verified seed envelope. The existing explicit LAN HTTP option remains diagnostic
 Before writes it retains a protected startup checkpoint and fresh target/media
 evidence. Initialization always names the explicitly confirmed external disk and
 `preset: ext4`. Internal/ambiguous/in-use storage and any existing OPKG volume are
-rejected. Success needs a fresh mounted EXT4 UUID plus SWAP on the same USB
+rejected. An unused auto-mounted USB now has an explicit, immutable partition
+plan and a separate `storage-unmount` acceptance/journal step; see below. Success needs a fresh mounted EXT4 UUID plus SWAP on the same USB
 serial/port/size. Unknown submission is queried, never repeated. Component
 planning preserves installed entries, resolves catalog dependencies/conflicts,
 and rejects a different catalog firmware/channel. Queue, commit and reboot proof
@@ -173,3 +174,59 @@ a separately provisioned
 seed/runtime trust delivery, and a canary hardware run. Source paths and typed
 fixtures are useful reviewable implementation; all of these gates remain closed
 in the public app. Production release and roadmap item 7 remain outside this preview.
+
+
+## Auto-mounted USB and first native TLS trust (source continuation)
+
+The same pinned NC-3812 CLI manual documents `system mount`/`no mount` on page
+790 and partition mount on page 474. Page 472 describes initialization's own
+unmount/cache-sync/partition-table destruction. The pinned firmware web client
+uses `system.mount` with a list of `{filesystem: UUID + ":", no: true}`.
+This adapter chooses that typed operation as a separately journalled substep,
+rather than relying on initialization to erase a mounted disk. These are static
+source observations; no current model/build acceptance is implied.
+
+Before consent the Qt page shows exact router build, USB serial/port/size,
+partition ids, UUIDs, filesystems and mount states, whole-disk data loss and
+SWAP + EXT4. The private receipt digest binds this plan. New mounted disks need
+an independently accepted `storage-unmount` operation in the signed seed;
+old acceptance for initialization alone does not authorize unmount. Plans reject
+internal/system storage, unknown/busy states, any application use, active swap,
+existing OPKG and UUID collisions across disks. Only those exact mounted UUIDs
+are submitted. Readback must retain the same disk and partition identities and
+show all partitions unmounted before initialization. The completed native unmount
+receipt is required as well; a caller cannot skip it by supplying an old plan. `UNMOUNTING` is polled by
+reads; unchanged/no-op, partial/unknown and lost-before-claim outcomes never
+permit replay. UUID/serial/port/size drift stops. After components/reboot, the
+confirmed plan is checked again; consent is not reconstructed from a new disk.
+
+`native_tls` implements the first native trust ceremony without a network TOFU
+path. Select one public PEM/DER certificate obtained through an independently
+trusted channel, review the displayed exact origin/SHA-256/expiry, and explicitly
+confirm independent fingerprint verification. The app verifies time and IP SAN,
+keeps standard certificate/hostname verification and checks the exact leaf hash
+before any HTTP bytes, including `/auth`. This is per-origin app trust, never an
+OS/browser CA install. Public certificate bytes and the authenticated target
+identity hash persist in the private local store, so restart needs login but no
+new certificate import/confirmation. Origin, leaf or authenticated identity
+changes fail closed; automatic rotation/rebinding is absent. Seed TLS continues
+to enroll over that authenticated native file channel and now pins its leaf too.
+
+An out-of-band native certificate with the correct IP SAN is still a required
+input. The vendor's [initial setup guide](https://support.netcraze.ru/giga/nc-1013/ru/13521-initial-setup-wizard.html)
+describes a human certificate installation, not an authenticated programmatic
+first-enrollment endpoint; no such endpoint is invented here. Merely downloading
+an unknown server certificate or using HTTP diagnostics cannot establish trust.
+The [Python TLS contract](https://docs.python.org/3.12/library/ssl.html#ssl.create_default_context)
+explains the standard validation retained by this adapter. On the pinned desktop
+Python 3.12 runtime, `VERIFY_X509_PARTIAL_CHAIN` makes the explicitly confirmed
+exact leaf a trust anchor, including a CA-issued non-self-signed leaf, without
+importing its issuer. `CERT_REQUIRED`, hostname/time checks and the mandatory
+peer SHA check before HTTP/auth remain intact. Real local TLS regressions cover
+that positive handshake, wrong leaf, a TLS-valid sibling under a trusted issuer,
+IP mismatch and expired leaf. This desktop OpenSSL result does not establish
+native CrazeDNS upstream certificate acceptance. This trust does not
+establish browser trust for the final panel; its authenticated fingerprint and
+explicit browser handoff remain separate. Remote HTTPS/CrazeDNS has its own owner.
+Public GUI stays diagnostic until genuine release provisioning and exact real
+hardware acceptance, including this new operation, are supplied.

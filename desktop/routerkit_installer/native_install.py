@@ -97,7 +97,47 @@ class NativeInstall:
         self.store.write(journal, "native.json")
         return result
 
-    def initialize(self, identifier, exact, disk_id, confirmed_identity):
+    def storage_plan(self, exact, disk_id, *, pending=False):
+        self._gate(exact, 'initialize-ext4')
+        require(schema.unconfigured_opkg(self.channel.read('opkg')), 'EXISTING_INSTALLATION_HANDOFF')
+        plan = schema.storage_plan(self.inventory(), disk_id, pending=pending)
+        if any(p['state'] == 'MOUNTED' for p in plan['partitions']):
+            self._gate(exact, 'storage-unmount')
+        return {**plan, 'target': exact}
+
+    def unmount(self, identifier, exact, plan):
+        with self.store.locked():
+            self._gate(exact, 'storage-unmount')
+            self._checkpoint_required(exact)
+            require(self.storage_plan(exact, plan['disk']['id']) == plan, 'CONFIRMED_USB_PLAN_CHANGED')
+            mounted = [p['uuid'] + ':' for p in plan['partitions'] if p['state'] == 'MOUNTED']
+            require(mounted, 'NATIVE_UNMOUNT_NOT_REQUIRED')
+            self._claim(identifier, 'storage-unmount', {'target': exact, 'plan': plan}, plan)
+            self._json('POST', '/rci/', {'system': {'mount': [{'filesystem': u, 'no': True} for u in mounted]}})
+        return self.unmount_status(identifier)
+
+    def unmount_status(self, identifier):
+        with self.store.locked():
+            journal = self.store.read('native.json')
+            job = journal['jobs'].get(identifier) if journal else None
+            require(job is not None and job['operation'] == 'storage-unmount', 'OPERATION_OUTCOME_UNKNOWN')
+            self._gate(job['args']['target'], 'storage-unmount')
+            plan = job['args']['plan']
+            current = self.storage_plan(job['args']['target'], plan['disk']['id'], pending=True)
+            if any(p['state'] == 'UNMOUNTING' for p in current['partitions']):
+                require(schema.unmounted_plan(current) == schema.unmounted_plan(plan), 'CONFIRMED_USB_PLAN_CHANGED')
+                raise InstallError('OPERATION_STILL_RUNNING')
+            # An unchanged, partial or remounted result never authorizes replay.
+            if current != schema.unmounted_plan(plan):
+                require(current == plan, 'CONFIRMED_USB_PLAN_CHANGED')
+                raise InstallError('OPERATION_OUTCOME_UNKNOWN')
+            result = {'unmounted': True, 'plan': current}
+            if job['state'] == 'done':
+                require(result == job['result'], 'CONFIRMED_USB_PLAN_CHANGED')
+                return result
+            return self._done(journal, identifier, result)
+
+    def initialize(self, identifier, exact, disk_id, confirmed_identity, *, storage_plan=None, unmount_id=None):
         with self.store.locked():
             self._gate(exact, "initialize-ext4")
             self._checkpoint_required(exact)
@@ -105,6 +145,14 @@ class NativeInstall:
             require(old is None or identifier not in old["jobs"], "NATIVE_OUTCOME_QUERY_REQUIRED")
             disk = schema.external(self.inventory(), disk_id)
             require(schema.identity(disk) == confirmed_identity, "STORAGE_CONFIRMATION_REQUIRED")
+            if storage_plan is not None:
+                if any(p['state'] == 'MOUNTED' for p in storage_plan['partitions']):
+                    unmounted = old['jobs'].get(unmount_id) if old else None
+                    require(unmounted is not None and unmounted['operation'] == 'storage-unmount'
+                            and unmounted['state'] == 'done' and unmounted['args'] == {'target': exact, 'plan': storage_plan}
+                            and unmounted['result'] == {'unmounted': True, 'plan': schema.unmounted_plan(storage_plan)},
+                            'NATIVE_UNMOUNT_RECEIPT_REQUIRED')
+                require(self.storage_plan(exact, disk_id) == schema.unmounted_plan(storage_plan), 'CONFIRMED_USB_PLAN_CHANGED')
             require(not any(p["state"] != "UNMOUNTED" or p["used_by"] for p in disk["partitions"]), "MOUNTED_STORAGE_HANDOFF")
             require(schema.unconfigured_opkg(self.channel.read("opkg")), "EXISTING_INSTALLATION_HANDOFF")
             self._claim(identifier, "initialize-ext4", {"target": exact, "disk": confirmed_identity}, disk)
