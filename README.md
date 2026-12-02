@@ -23,6 +23,8 @@ RouterKit installs and operates Xray client profiles on supported Netcraze/Keene
 
 [JSON input and migration](docs/json-profiles.md) defines supported full-config boundaries, exact identities and one-step export of installed JSON. URI/text/Base64 inputs and the old wizard are removed. Unsupported DNS/routing/proxy/file dependencies fail closed; local slots, loopback listeners and native bindings remain RouterKit-owned.
 
+Hopper SE NC-3812: [exact 5.1.8 native syntax contract and dated read-only observations](docs/hardware/nc3812-netcrazeos-5.1.8.md). Explicit selection does not certify the current runtime, panel or desktop installation; the legacy 5.1.5 default is preserved.
+
 ## Choose a workflow
 
 - [Windows/Linux graphical preview (6.1)](docs/desktop-installer.md): native Qt wizard and portable builds with synthetic proof; real-router writes remain gated.

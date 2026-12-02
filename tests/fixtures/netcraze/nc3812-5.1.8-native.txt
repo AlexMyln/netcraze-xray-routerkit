@@ -1,0 +1,52 @@
+# Synthetic reconstruction of syntax reported in the 2026-10-17 NC-3812 audit.
+# No retained raw capture/hash independently binds this example to firmware.
+# Descriptions and the client MAC are examples; only Proxy/Policy syntax remains.
+# This is not runtime, write, reboot, or rollback acceptance evidence.
+interface Proxy0
+    description EXAMPLE-PROXY-1
+    security-level public
+    ip global 3
+    proxy protocol socks5
+    proxy upstream 127.0.0.1 1082
+    up
+!
+interface Proxy1
+    description EXAMPLE-PROXY-2
+    security-level public
+    ip global 2
+    proxy protocol socks5
+    proxy upstream 127.0.0.1 1083
+    up
+!
+interface Proxy2
+    description EXAMPLE-PROXY-3
+    security-level public
+    ip global 1
+    proxy protocol socks5
+    proxy upstream 127.0.0.1 1084
+    up
+!
+ip policy Policy0
+    description EXAMPLE-POLICY-1
+    permit global Proxy0
+    no permit global PPPoE0
+    no permit global Proxy1
+    no permit global Proxy2
+!
+ip policy Policy1
+    description EXAMPLE-POLICY-2
+    permit global Proxy1
+    no permit global PPPoE0
+    no permit global Proxy0
+    no permit global Proxy2
+!
+ip policy Policy2
+    description EXAMPLE-POLICY-3
+    permit global Proxy2
+    no permit global PPPoE0
+    no permit global Proxy0
+    no permit global Proxy1
+!
+ip hotspot
+    host 02:22:33:44:55:66 policy Policy0
+!

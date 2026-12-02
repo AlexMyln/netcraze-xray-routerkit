@@ -96,9 +96,10 @@ adoption/generation из шага 5 и update guide. Затем шаг 5 про�
    приватным receipt. Missing/ambiguous identity и candidate failure сохраняют
    старый config. Статический JSON не проходит recurring-refresh acceptance.
 3. **Native:** сначала подтвердите точную parser-visible schema наблюдённой
-   model/build. Текущий named contract native/orchestrator — NC-3812 5.1.5. Новая
-   комбинация требует reviewed contract adaptation и valid+negative fixtures до
-   записи; нельзя подставить старый label ради разрешения операции. Передайте
+   model/build. В reviewed runtime этого ledger named contract — NC-3812 5.1.5.
+   Позднейший [syntax selector 5.1.8](nc3812-netcrazeos-5.1.8.ru.md) не меняет
+   датированный ledger и не доказывает tuple. Нерассмотренная комбинация требует
+   reviewed contract adaptation и valid/negative fixtures до записи; нельзя подставить старый label ради разрешения операции. Передайте
    protected snapshots и accepted endpoint manifest в
    `routerkit-netcraze-external.py plan/verify`. Исполняйте только resolved delta;
    прочитайте свежий running snapshot, проверьте, сохраните только при разрешении

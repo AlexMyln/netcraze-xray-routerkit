@@ -23,6 +23,8 @@ RouterKit устанавливает и обслуживает клиентск�
 
 [JSON-ввод и миграция](docs/json-profiles.ru.md) определяет full-config boundary, точные identity и экспорт установленного JSON за один переход. URI/text/Base64 и старый wizard удалены. Неподдерживаемые DNS/routing/proxy/file dependencies дают отказ; slots, loopback listeners и native bindings остаются под управлением RouterKit.
 
+Hopper SE NC-3812: [точный native syntax contract 5.1.8 и датированные наблюдения чтением](docs/hardware/nc3812-netcrazeos-5.1.8.ru.md). Явный выбор не подтверждает текущие runtime, panel или desktop installation; default 5.1.5 сохранён.
+
 ## Выберите сценарий
 
 - [Установка с нуля](docs/install-from-zero.ru.md): накопитель/Entware, runtime, выбранные клиенты и доказательство восстановления после reboot.
