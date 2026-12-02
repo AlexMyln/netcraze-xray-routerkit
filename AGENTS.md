@@ -419,6 +419,13 @@ sources, credentials, configs, inventories, raw logs, operator-specific private 
 paths or personal commit email in public docs, PRs or artifacts. Use GitHub
 noreply for both author and committer and the publication guard before push.
 
+Use the [2026-12-01 firmware matrix](docs/hardware/firmware-compatibility.md)
+and `scripts/routerkit_firmware_compatibility.py` for exact dated evidence and
+the bounded canary packet. A source candidate/valid packet does not authorize
+writes or expand the named native contract. Unknown model/channel/display/build
+and RouterKit revisions remain unvalidated; never join labels by build-prefix
+convention or promote source/synthetic/historical evidence to current hardware.
+
 ## 17. Desktop first-install adapter
 
 The Windows/Linux Qt source/synthetic preview is documented in [its contract](docs/architecture/desktop-installer.md). It is not a production installation capability. Preserve exact target/USB confirmation, immutable operator scope, write-ahead receipts, readback/save and no-replay-on-unknown rules. Native auth/version diagnostic success must never enable unproven media/component/upload/OPKG writes. The authenticated Entware seed/dependency closure and exact firmware acceptance remain explicit gates. No desktop `/opt`, test transport switch, TLS/lock/target bypass, browser configuration fallback, Home.gate relaxation or frozen control-v1 change is allowed. After adoption use a fresh active-generation process for native/panel work. Keep test servers/keys/receipts/configs out of portable artifacts. Public builds use pinned wheel hashes, GitHub noreply identities and the publication guard; preview artifacts do not provision production trust/channel or authorize roadmap item 7.

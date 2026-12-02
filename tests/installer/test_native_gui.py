@@ -29,6 +29,10 @@ class NativeGuiTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        # Reopened synthetic windows must not launch host PowerShell discovery.
+        gateway = patch('routerkit_installer.gui.default_gateway', return_value='')
+        gateway.start()
+        self.addCleanup(gateway.stop)
         self.tmp = tempfile.TemporaryDirectory(prefix='routerkit-native-gui-')
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)

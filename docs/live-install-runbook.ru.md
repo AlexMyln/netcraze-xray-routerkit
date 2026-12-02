@@ -425,7 +425,7 @@ Live-установка 2026-09-09 подтвердила рабочий пут�
 - `aarch64`;
 - внешний EXT4 USB -> `/opt`;
 - Entware/OPKG;
-- pinned Xray 26.11.9 с SHA-256 verification;
+- исторический pinned Xray 26.3.27 с SHA-256 verification;
 - RouterKit setup и healthcheck;
 - восстановление autostart после controlled reboot;
 - три loopback SOCKS listener;
@@ -433,7 +433,7 @@ Live-установка 2026-09-09 подтвердила рабочий пут�
 - selected-client routing через профиль RouterKit;
 - штатный PPPoE/LAN/Wi-Fi/RMM остались рабочими.
 
-Для того же model/firmware contract считайте эти факты установленным evidence, пока новая live-информация им не противоречит.
+Это датированное историческое evidence. Оно не подтверждает current JSON importer, Xray pin, package updater или панель. Перед заявлением поддержки новой runtime/model/build используйте [актуальную firmware matrix с точными operation gates](hardware/firmware-compatibility.ru.md). Нельзя подставлять новой firmware старый native contract ради разрешения записи.
 
 ## 13. После окна обслуживания
 
