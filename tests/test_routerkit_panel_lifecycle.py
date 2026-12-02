@@ -26,6 +26,147 @@ import routerkit_panel_boot as boot
 import tests.test_routerkit_update as tuples
 import tests.test_routerkit_panel as fixtures
 
+
+def wait_updated_job(request, identifier, auth, *, timeout=20, clock=time.monotonic, sleep=time.sleep):
+    """Poll this lifecycle receipt under one deadline, checking status before state."""
+    deadline = clock() + timeout
+    required = {'id', 'state', 'action', 'created'}
+    transient = {503: {'result': 'PANEL_RESTARTING'}, 429: {'result': 'REQUEST_RATE_LIMIT'}}
+    while clock() < deadline:
+        try:
+            status, body, _ = request('GET', '/api/jobs/' + identifier, headers=auth)
+        except ssl.SSLCertVerificationError:
+            raise AssertionError('Lifecycle job poll: TLS_VERIFICATION_FAILED') from None
+        except (OSError, http.client.HTTPException):
+            sleep(.05)
+            continue
+        if clock() >= deadline:
+            break
+        try:
+            value = c.decode(body)
+        except (c.ControlError, ValueError, UnicodeError, TypeError):
+            raise AssertionError('Lifecycle job poll HTTP %s: INVALID_JOB_JSON' % status) from None
+        if status in transient and value == transient[status]:
+            # Only these exact handoff/rate responses are documented by the
+            # owning server. CI did not retain its body; its cause is unknown.
+            sleep(.05)
+            continue
+        result = value.get('result') if isinstance(value, dict) else None
+        if isinstance(result, dict):
+            result = result.get('result')
+        code = panel.safe_code(c.ControlError(result)) if isinstance(result, str) else 'INVALID_JOB_RECEIPT'
+        if status != 200:
+            # FILE_DRIFT/UNSAFE_FILE/recovery/auth errors must remain failures,
+            # not hidden retries. Never include raw body, cookies or request data.
+            raise AssertionError('Lifecycle job poll HTTP %s: %s' % (status, code))
+        if (not isinstance(value, dict) or not required.issubset(value)
+                or value['id'] != identifier or value['action'] != 'update.apply'
+                or type(value['created']) is not int):
+            raise AssertionError('Lifecycle job poll: INVALID_JOB_RECEIPT')
+        if value['state'] in ('queued', 'running') and set(value) == required:
+            sleep(.05)
+            continue
+        if (value['state'] == 'complete' and set(value) == required | {'result'}
+                and value['result'] == {'result': 'UPDATED'}):
+            return value
+        raise AssertionError('Lifecycle job poll terminal receipt: %s' % code)
+    raise AssertionError('Lifecycle job poll: DEADLINE_EXCEEDED')
+
+
+class JobPollTests(unittest.TestCase):
+    identifier = 'd' * 32
+
+    def receipt(self, state='complete', **changes):
+        value = {'id': self.identifier, 'state': state, 'action': 'update.apply', 'created': 1}
+        if state == 'complete':
+            value['result'] = {'result': 'UPDATED'}
+        return c.encode(dict(value, **changes))
+
+    def poll(self, responses, timeout=20):
+        self.elapsed, self.calls = 0, 0
+        def sleep(delay):
+            self.elapsed += delay
+        def request(method, path, headers):
+            self.assertEqual((method, path, headers), ('GET', '/api/jobs/' + self.identifier, {'synthetic': 'auth'}))
+            self.calls += 1
+            status, body = responses()
+            return status, body, {}
+        return wait_updated_job(request, self.identifier, {'synthetic': 'auth'}, timeout=timeout,
+                                clock=lambda: self.elapsed, sleep=sleep)
+
+    def test_exact_transients_and_pending_receipts_reach_verified_completion(self):
+        responses = iter([(503, c.encode({'result': 'PANEL_RESTARTING'})),
+                          (429, c.encode({'result': 'REQUEST_RATE_LIMIT'})),
+                          (200, self.receipt('queued')), (200, self.receipt('running')),
+                          (200, self.receipt())])
+        result = self.poll(lambda: next(responses))
+        self.assertEqual(result['result'], {'result': 'UPDATED'})
+        self.assertEqual(self.calls, 5)
+        self.assertAlmostEqual(self.elapsed, .2)
+
+    def test_transients_share_one_deadline_and_cannot_pass(self):
+        with self.assertRaisesRegex(AssertionError, 'DEADLINE_EXCEEDED'):
+            self.poll(lambda: (503, c.encode({'result': 'PANEL_RESTARTING'})), .2)
+        self.assertEqual(self.calls, 4)
+        self.assertAlmostEqual(self.elapsed, .2)
+
+    def test_complete_response_after_deadline_cannot_pass(self):
+        def delayed_response():
+            self.elapsed += .3
+            return 200, self.receipt()
+        with self.assertRaisesRegex(AssertionError, 'DEADLINE_EXCEEDED'):
+            self.poll(delayed_response, .2)
+        self.assertEqual(self.calls, 1)
+
+    def test_unexpected_errors_fail_fast_with_fixed_code_and_no_false_pass(self):
+        for status, code in [(401, 'AUTH_REQUIRED'), (403, 'CSRF_REJECTED'), (409, 'BUSY'),
+                             (400, 'FILE_DRIFT'), (400, 'UNSAFE_FILE'), (503, 'RECOVERY_REQUIRED'),
+                             (503, 'BINARY_DRIFT'), (429, 'LOGIN_RATE_LIMIT')]:
+            with self.subTest(status=status, code=code):
+                with self.assertRaisesRegex(AssertionError, 'HTTP %s: %s' % (status, code)):
+                    self.poll(lambda: (status, c.encode({'result': code})))
+                self.assertEqual((self.calls, self.elapsed), (1, 0))
+        for status, body in [(500, self.receipt()), (429, self.receipt()), (503, self.receipt()),
+                             (503, c.encode({'result': 'PANEL_RESTARTING', 'state': 'complete'}))]:
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(AssertionError, 'HTTP %s:' % status):
+                    self.poll(lambda: (status, body))
+                self.assertEqual((self.calls, self.elapsed), (1, 0))
+
+    def test_bad_success_shape_and_terminal_failure_fail_fast(self):
+        values = [b'not JSON', b'[]', c.encode({'result': 'PANEL_RESTARTING'}),
+                  c.encode({'state': 'complete'}), self.receipt(id='a' * 32),
+                  self.receipt(action='health'), self.receipt(created=True),
+                  self.receipt('failed', result={'result': 'INTERRUPTED_REVIEW_REQUIRED'}),
+                  self.receipt('running', result={'result': 'UPDATED'}),
+                  self.receipt(result={'result': 'HEALTH_FAILED'}), self.receipt('unknown')]
+        for body in values:
+            with self.subTest(body=body[:30]):
+                with self.assertRaises(AssertionError):
+                    self.poll(lambda: (200, body))
+                self.assertEqual((self.calls, self.elapsed), (1, 0))
+
+    def test_duplicate_json_keys_are_not_a_success_receipt(self):
+        body = self.receipt().replace(b'"state":"complete"', b'"state":"running","state":"complete"')
+        with self.assertRaisesRegex(AssertionError, 'INVALID_JOB_JSON'):
+            self.poll(lambda: (200, body))
+        self.assertEqual(self.calls, 1)
+
+    def test_error_after_transient_does_not_wait_for_deadline(self):
+        responses = iter([(503, c.encode({'result': 'PANEL_RESTARTING'})),
+                          (401, c.encode({'result': 'AUTH_REQUIRED'}))])
+        with self.assertRaisesRegex(AssertionError, 'AUTH_REQUIRED'):
+            self.poll(lambda: next(responses))
+        self.assertEqual(self.calls, 2)
+        self.assertAlmostEqual(self.elapsed, .05)
+
+    def test_tls_verification_error_is_not_transport_retry(self):
+        def response():
+            raise ssl.SSLCertVerificationError('synthetic certificate failure')
+        with self.assertRaisesRegex(AssertionError, 'TLS_VERIFICATION_FAILED'):
+            self.poll(response)
+        self.assertEqual((self.calls, self.elapsed), (1, 0))
+
 class SetupTests(fixtures.PrivateRoot):
     def test_first_setup_uses_hidden_separate_password_tls_and_own_autostart(self):
         c.mkdir(self.root, self.root / 'bin')
@@ -306,7 +447,7 @@ class ServingGenerationTests(fixtures.PrivateRoot):
         worker = home.private_json(self.root, 'test-worker-waiting.json')['pid']
         self.assertNotIn(worker, (old['pid'], new['pid'], supervisor.pid))
         self.put('test-finish-job', b'finish')
-        result = until(lambda: (lambda value: value if value['state'] == 'complete' else None)(json.loads(request('GET', '/api/jobs/' + identifier, headers=auth)[1])))
+        result = wait_updated_job(request, identifier, auth)
         self.assertEqual(result['result'], {'result': 'UPDATED'})
         self.assertFalse((self.root / panel.JOBS / (identifier + '.request')).exists())
 
