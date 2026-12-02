@@ -75,8 +75,11 @@ Checkpoint → components → **selected USB format** → bundle upload → Entw
 его выполняет typed component job; он не заменяет финальную проверку runtime.
 
 Перед операцией проверяются WAN/route/DNS/LAN/Wi-Fi/management, точные router/build/
-ISA и USB id/serial/port/size. Internal/system/ambiguous/mounted/existing `/opt`
-не форматируются. Confirmation явный, без prechecked checkbox, со свежим inventory.
+ISA и USB id/serial/port/size. Internal/system/ambiguous/in-use/existing `/opt`
+не форматируются. Неиспользуемый auto-mounted USB допускается только через явный
+план разделов/UUID и отдельно accepted операцию `storage-unmount` из
+[native-контракта](native-seed.ru.md). Перед initialization все разделы должны
+быть подтверждённо unmounted; скрытого стирания mounted volume нет. Confirmation явный, без prechecked checkbox, со свежим inventory.
 Saved/startup checkpoint предшествует записи; running snapshot не заменяет его.
 Source digest, cron opt-in и device scope фиксируются до первой записи и не
 меняются скрыто после restart GUI.
@@ -109,7 +112,9 @@ Qt использует светлую/мягкую slate тему, native contr
 webview, CORS/LAN bypass, отключения TLS, global CA install или remote scripts.
 LAN HTTP — отдельное согласие только на native diagnostics; source туда не
 передаётся. HTTPS проверяет certificate/hostname, либо использует явно выбранный
-trusted certificate только для этого подключения.
+trusted certificate, явно подтверждённый для одного origin. Private trust
+сохраняет leaf hash и authenticated target identity после restart; см.
+[native-доверие](native-seed.ru.md#auto-mounted-usb-и-первое-native-tls-доверие-source-continuation).
 
 Build closure закреплён версиями **и SHA-256 wheels**, включая transitive deps.
 Каждый native runner собирает свой executable. Packaging берёт `git ls-files` и

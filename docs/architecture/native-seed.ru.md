@@ -152,3 +152,53 @@ Cron daemon и `/opt` хоста в этих проверках не испол�
 Открыты exact native identity/network/boot/media acceptance, отдельная provisioning цепочка доверия
 seed/runtime и canary на оборудовании. Исходники/fixtures пригодны для ревью,
 но публичный app сохраняет gates. Production release и пункт 7 остаются вне preview.
+
+
+## Auto-mounted USB и первое native TLS-доверие (source continuation)
+
+Тот же pinned NC-3812 CLI manual описывает `system mount`/`no mount` на стр. 790,
+partition mount на стр. 474. Стр. 472 описывает собственные unmount/cache-sync и
+уничтожение таблицы разделов при initialization. Pinned firmware web client
+использует `system.mount` со списком `{filesystem: UUID + ":", no: true}`.
+Adapter выполняет эту typed операцию отдельным журналируемым подэтапом, а не
+полагается на стирание mounted диска внутри initialization. Это статические
+source observations; текущая аппаратная приёмка модели/сборки из них не следует.
+
+До согласия Qt-экран показывает точную сборку роутера, serial/port/size USB,
+partition ids, UUID, filesystem/mount states, необратимое удаление всех данных и
+SWAP + EXT4. Digest private receipt привязывает этот план. Для новой mounted
+флешки требуется отдельно accepted операция `storage-unmount` в signed seed;
+старый acceptance initialization сам по себе не разрешает unmount. План отвергает
+internal/system, неизвестные/busy состояния, использование любым приложением,
+active swap, existing OPKG и совпадающие UUID на других дисках. Отправляются только
+точные mounted UUID. Readback обязан сохранить identity диска/разделов и показать
+все разделы unmounted до initialization. Также обязателен завершённый native
+unmount receipt; передача старого плана не позволяет пропустить этот этап. `UNMOUNTING` опрашивается чтением;
+unchanged/no-op, partial/unknown и lost-before-claim не разрешают replay.
+Смена UUID/serial/port/size останавливает запись. После компонентов/reboot план
+проверяется снова; согласие не восстанавливается из нового inventory.
+
+`native_tls` реализует первое native-доверие без network TOFU. Выберите один
+публичный PEM/DER-сертификат, полученный независимым доверенным способом,
+проверьте показанные exact origin/SHA-256/expiry и явно подтвердите независимую
+сверку отпечатка. Приложение проверяет время и IP SAN, сохраняет обычную
+certificate/hostname validation и сверяет exact leaf hash до любых HTTP bytes,
+включая `/auth`. Доверие действует для одного origin только в приложении;
+OS/browser CA не устанавливается. Public certificate и authenticated identity
+hash сохраняются в private local store, поэтому после restart нужен login, но
+не повторный импорт/подтверждение сертификата. Изменение origin/leaf/authenticated
+identity блокируется; автоматических rotation/rebinding нет. Seed TLS по-прежнему
+получает enrollment через этот authenticated native file channel и теперь тоже
+сверяет exact leaf pin.
+
+Out-of-band native certificate с правильным IP SAN остаётся обязательным input.
+[Официальный мастер настройки](https://support.netcraze.ru/giga/nc-1013/ru/13521-initial-setup-wizard.html)
+описывает установку сертификата человеком, а не authenticated программный endpoint
+первого доверия; такой endpoint здесь не выдуман. Простое скачивание неизвестного
+server certificate или HTTP-диагностика не устанавливают доверие.
+[Контракт Python TLS](https://docs.python.org/3.12/library/ssl.html#ssl.create_default_context)
+описывает сохранённую стандартную validation. Доверие приложения не устанавливает
+browser trust к финальной панели; authenticated fingerprint и явный browser
+handoff остаются отдельными. У remote HTTPS/CrazeDNS отдельный owner.
+Public GUI остаётся diagnostic до настоящего release provisioning и exact real
+hardware acceptance, включая новую операцию.

@@ -72,7 +72,7 @@ class NativeInstallTests(unittest.TestCase):
             .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(minutes=1))
             .not_valid_after(now + datetime.timedelta(hours=1))
             .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"),
-                x509.IPAddress(ipaddress.IPv4Address("127.0.0.1"))]), critical=False)
+                x509.IPAddress(ipaddress.IPv4Address("192.168.1.1")), x509.IPAddress(ipaddress.IPv4Address("127.0.0.1"))]), critical=False)
             .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True).sign(key, hashes.SHA256()))
         cert_path, key_path = root / "test.crt", root / "test.key"
         cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
@@ -123,6 +123,12 @@ class NativeInstallTests(unittest.TestCase):
                 if "put" in v:
                     test.put = v["put"]
                     return self.reply({"put": {"port": {"port": 12345}}})
+                if 'mount' in v.get('system', {}) and not test.silent:
+                    expected = [{'filesystem': p['uuid'] + ':', 'no': True} for p in test.media['Media0']['partition'].values() if p['state'] == 'MOUNTED']
+                    test.assertEqual(v, {'system': {'mount': expected}})
+                    for p in test.media['Media0']['partition'].values():
+                        if p['uuid'] + ':' in {row['filesystem'] for row in v['system']['mount']}:
+                            p['state'] = 'UNMOUNTED'
                 if "opkg" in v and not test.silent:
                     test.opkg.update(v["opkg"])
                 if "components" in v:
@@ -133,7 +139,7 @@ class NativeInstallTests(unittest.TestCase):
                         for item in test.catalog["component"].values():
                             item["installed"] = TARGET["release"]
                         test.uptime = 1
-                if test.disconnect and "media" in v:
+                if test.disconnect and ("media" in v or "mount" in v.get("system", {})):
                     self.connection.close()
                     return
                 self.reply({})
@@ -174,6 +180,126 @@ class NativeInstallTests(unittest.TestCase):
         self.assertEqual(self.files[VOLUME + ":/install/routerkit-seed.tar.gz"], self.seed.data)
         self.assertIn(("POST", {"system": {"configuration": {"save": {}}}}), self.events)
         self.assertEqual(self.events[-1], ("GET", "/rci/show/sc/opkg"))
+
+    def mounted_plan(self):
+        self.media['Media0']['partition'] = {'Partition1': {'id': 'Partition1', 'uuid': 'AABBCCDDEEFF0011',
+            'fstype': 'ntfs', 'state': 'MOUNTED', 'used-by': []}}
+        return self.api.storage_plan(TARGET, 'Media0')
+
+    def test_mounted_usb_requires_explicit_unmount_receipt_and_exact_partition_plan(self):
+        plan = self.mounted_plan()
+        self.assertEqual(self.api.unmount('b' * 32, TARGET, plan)['plan'], ns.unmounted_plan(plan))
+        self.assertEqual(self.api.initialize('a' * 32, TARGET, 'Media0', self.selected, storage_plan=plan, unmount_id='b' * 32)['volume'], VOLUME)
+        writes = [v for m, v in self.events if m == 'POST']
+        self.assertEqual(writes[:2], [{'system': {'mount': [{'filesystem': 'AABBCCDDEEFF0011:', 'no': True}]}},
+            {'media': {'initialize': {'name': 'Media0', 'preset': 'ext4'}}}])
+        self.assertFalse(any('configuration' in v.get('system', {}) for v in writes))
+
+    def test_mounted_plan_cannot_skip_the_separate_unmount_receipt(self):
+        plan = self.mounted_plan()
+        self.media['Media0']['partition']['Partition1']['state'] = 'UNMOUNTED'
+        with self.assertRaisesRegex(InstallError, 'NATIVE_UNMOUNT_RECEIPT_REQUIRED'):
+            self.api.initialize('a' * 32, TARGET, 'Media0', self.selected, storage_plan=plan)
+        self.assertFalse(any(m == 'POST' for m, _ in self.events))
+
+    def test_unmount_lost_response_is_queried_by_fresh_adapter_without_replay(self):
+        plan = self.mounted_plan()
+        self.disconnect = True
+        with self.assertRaisesRegex(InstallError, 'NATIVE_CONNECTION_FAILED'):
+            self.api.unmount('b' * 32, TARGET, plan)
+        fresh = NativeInstall(self.channel, Store(self.store.directory), self.seed)
+        self.assertTrue(fresh.unmount_status('b' * 32)['unmounted'])
+        with self.assertRaisesRegex(InstallError, 'CONFIRMED_USB_PLAN_CHANGED'):
+            fresh.unmount('b' * 32, TARGET, plan)
+        self.assertEqual(sum('mount' in v.get('system', {}) for m, v in self.events if m == 'POST'), 1)
+
+    def test_noop_unmount_prohibits_format_and_replay(self):
+        plan = self.mounted_plan()
+        self.silent = True
+        with self.assertRaisesRegex(InstallError, 'OPERATION_OUTCOME_UNKNOWN'):
+            self.api.unmount('b' * 32, TARGET, plan)
+        self.silent = False
+        with self.assertRaisesRegex(InstallError, 'MOUNTED_STORAGE_HANDOFF'):
+            self.format()
+        with self.assertRaisesRegex(InstallError, 'NATIVE_OUTCOME_QUERY_REQUIRED'):
+            self.api.unmount('b' * 32, TARGET, plan)
+        self.assertFalse(any('media' in v for m, v in self.events if m == 'POST'))
+
+    def test_changed_partition_uuid_use_busy_duplicate_and_opt_are_rejected_before_unmount(self):
+        for kind in ('uuid', 'used', 'busy', 'duplicate', 'opkg', 'port', 'size', 'serial', 'internal'):
+            self.opkg = {}
+            plan = self.mounted_plan()
+            part = self.media['Media0']['partition']['Partition1']
+            if kind == 'port': self.media['Media0']['usb']['port'] = 2
+            if kind == 'size': self.media['Media0']['size'] += 1024
+            if kind == 'serial': self.media['Media0']['serial'] = 'OTHER-USB'
+            if kind == 'internal': self.media['Media0']['bus'] = 'mtd'
+            if kind == 'uuid': part['uuid'] = '1122334455667788'
+            if kind == 'used': part['used-by'] = ['cifs']
+            if kind == 'busy': part['state'] = 'UNMOUNTING'
+            if kind == 'duplicate': self.media['FlashStorage']['partition'] = {'Partition1': copy.deepcopy(part)}
+            if kind == 'opkg': self.opkg = {'disk': {'disk': 'elsewhere:/'}}
+            with self.subTest(kind=kind), self.assertRaises(InstallError):
+                self.api.unmount('b' * 32, TARGET, plan)
+            self.media = inventory()
+        self.assertFalse(any(m == 'POST' for m, _ in self.events))
+
+    def test_unmounting_poll_and_partial_result_never_repeat_native_write(self):
+        plan = self.mounted_plan()
+        self.silent = True
+        with self.assertRaisesRegex(InstallError, 'OPERATION_OUTCOME_UNKNOWN'):
+            self.api.unmount('b' * 32, TARGET, plan)
+        part = self.media['Media0']['partition']['Partition1']
+        part['state'] = 'UNMOUNTING'
+        with self.assertRaisesRegex(InstallError, 'OPERATION_STILL_RUNNING'):
+            self.api.unmount_status('b' * 32)
+        part['state'] = 'UNMOUNTED'
+        self.assertTrue(self.api.unmount_status('b' * 32)['unmounted'])
+        part['state'] = 'MOUNTED'
+        with self.assertRaisesRegex(InstallError, 'OPERATION_OUTCOME_UNKNOWN'):
+            self.api.unmount_status('b' * 32)
+        self.assertEqual(sum(m == 'POST' for m, _ in self.events), 1)
+
+    def test_partial_unmount_is_not_permission_to_repeat_or_initialize(self):
+        self.mounted_plan()
+        self.media['Media0']['partition']['Partition2'] = {'id': 'Partition2', 'uuid': '1122334455667788',
+            'fstype': 'fat', 'state': 'MOUNTED', 'used-by': []}
+        plan = self.api.storage_plan(TARGET, 'Media0')
+        self.silent = True
+        with self.assertRaisesRegex(InstallError, 'OPERATION_OUTCOME_UNKNOWN'):
+            self.api.unmount('b' * 32, TARGET, plan)
+        self.media['Media0']['partition']['Partition1']['state'] = 'UNMOUNTED'
+        with self.assertRaisesRegex(InstallError, 'CONFIRMED_USB_PLAN_CHANGED'):
+            self.api.unmount_status('b' * 32)
+        with self.assertRaisesRegex(InstallError, 'NATIVE_UNMOUNT_RECEIPT_REQUIRED'):
+            self.api.initialize('a' * 32, TARGET, 'Media0', self.selected, storage_plan=plan, unmount_id='b' * 32)
+        self.assertEqual(sum(m == 'POST' for m, _ in self.events), 1)
+
+    def test_initialize_acceptance_does_not_grant_new_unmount_operation(self):
+        from routerkit_seed import SeedError
+        self.mounted_plan()
+        def eligible(target, operation):
+            if operation == 'storage-unmount':
+                raise SeedError('EXACT_FIRMWARE_ACCEPTANCE_REQUIRED')
+        self.seed.eligible.side_effect = eligible
+        with self.assertRaisesRegex(InstallError, 'EXACT_FIRMWARE_ACCEPTANCE_REQUIRED'):
+            self.api.storage_plan(TARGET, 'Media0')
+        self.assertFalse(any(m == 'POST' for m, _ in self.events))
+
+    def test_partition_change_after_unmount_prevents_initialization(self):
+        plan = self.mounted_plan()
+        self.api.unmount('b' * 32, TARGET, plan)
+        self.media['Media0']['partition']['Partition1']['uuid'] = 'CHANGED'
+        with self.assertRaisesRegex(InstallError, 'CONFIRMED_USB_PLAN_CHANGED'):
+            self.api.initialize('a' * 32, TARGET, 'Media0', self.selected, storage_plan=plan, unmount_id='b' * 32)
+        self.assertFalse(any('media' in v for m, v in self.events if m == 'POST'))
+
+    def test_scoped_leaf_pin_is_checked_before_any_auth_or_native_request(self):
+        self.events.clear()
+        self.channel.certificate_sha256 = '0' * 64
+        with self.assertRaisesRegex(InstallError, 'TLS_ENROLLMENT_CERTIFICATE_CHANGED'):
+            self.channel.read('media')
+        self.assertEqual(self.events, [])
 
     def test_unselected_disabled_opkg_stays_valid_through_activation(self):
         self.opkg = {"disk": {"disk": "", "no": True}}

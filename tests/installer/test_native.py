@@ -120,5 +120,114 @@ class NativeTests(unittest.TestCase):
         self.assertTrue(client.context.check_hostname)
 
 
+class ScopedTlsTests(unittest.TestCase):
+    def setUp(self):
+        from .test_native_install import NativeInstallTests, x509
+        if x509 is None:
+            self.skipTest('desktop pinned cryptography dependency')
+        self.fixture = NativeInstallTests('test_scoped_leaf_pin_is_checked_before_any_auth_or_native_request')
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        from pathlib import Path
+        from routerkit_installer.native_tls import Certificate, Trust
+        self.root = Path(self.fixture.tmp.name)
+        self.cert = Certificate.read('https://192.168.1.1', self.root / 'test.crt')
+        self.trust = Trust(self.root / 'trust')
+
+    def test_first_review_is_required_and_reuses_only_same_origin_certificate_target(self):
+        from routerkit_installer.native_tls import Trust
+        from unittest.mock import Mock
+        from .test_native_install import VERSION, IDENTIFICATION
+        with self.assertRaisesRegex(InstallError, 'TLS_ENROLLMENT_CONFIRMATION_REQUIRED'):
+            self.trust.enroll(self.cert, confirmed=False)
+        self.assertIsNone(self.trust.load(self.cert.origin))
+        self.trust.enroll(self.cert, confirmed=True)
+        fresh = Trust(self.root / 'trust')
+        self.assertEqual(fresh.load('https://192.168.1.1:443/'), self.cert)
+        for endpoint in ('https://192.168.1.2', 'https://192.168.1.1:8443'):
+            with self.assertRaisesRegex(InstallError, 'TLS_ENROLLMENT_ORIGIN_CHANGED'):
+                fresh.load(endpoint)
+        wire = Mock(authenticated=True, scheme='https', host='192.168.1.1', port=443,
+                    certificate_sha256=self.cert.sha256)
+        wire.read.side_effect = lambda kind: {'version': VERSION, 'identification': IDENTIFICATION}[kind]
+        fresh.bind(wire)
+        expected = wire.expected_identity
+        fresh.bind(wire)
+        self.assertEqual(wire.expected_identity, expected)
+        wire.read.side_effect = lambda kind: VERSION if kind == 'version' else {**IDENTIFICATION, 'serial': 'SYNTHETIC-OTHER-TARGET'}
+        with self.assertRaisesRegex(InstallError, 'TLS_ENROLLMENT_TARGET_CHANGED'):
+            fresh.bind(wire)
+        self.assertEqual(fresh.store.read()['identity'], expected)
+        self.assertEqual(self.fixture.events.count(('POST', '/auth')), 0)
+
+    def test_one_certificate_only_exact_host_and_no_global_root_mutation(self):
+        from routerkit_installer.native_tls import Certificate
+        data = self.cert.pem.encode()
+        for invalid in (data + data, b'-----BEGIN ' + b'PRIVATE KEY-----\n', b'x' * 16385, b'not a certificate'):
+            with self.subTest(data=invalid[:20]), self.assertRaises(InstallError):
+                Certificate.parse(self.cert.origin, invalid)
+        with self.assertRaisesRegex(InstallError, 'TLS_CERTIFICATE_HOST_MISMATCH'):
+            Certificate.parse('https://192.168.1.2', data)
+        with self.assertRaisesRegex(InstallError, 'TLS_ENROLLMENT_HTTPS_REQUIRED'):
+            Certificate.parse('http://192.168.1.1', data)
+        context = self.cert.context()
+        self.assertTrue(context.check_hostname)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        native = Native(self.cert.origin, certificate=self.cert)
+        self.assertEqual(native.certificate_sha256, self.cert.sha256)
+        self.assertFalse(native.authenticated)
+        with self.assertRaisesRegex(InstallError, 'TLS_ENROLLMENT_ORIGIN_CHANGED'):
+            Native('https://192.168.1.1:8443', certificate=self.cert)
+
+    def test_certificate_file_missing_or_symlink_fails_with_fixed_error(self):
+        import os
+        from routerkit_installer.native_tls import Certificate
+        with self.assertRaisesRegex(InstallError, '^TLS_CERTIFICATE_INVALID$'):
+            Certificate.read(self.cert.origin, self.root / 'missing.crt')
+        if os.name != 'nt':
+            link = self.root / 'link.crt'
+            link.symlink_to(self.root / 'test.crt')
+            with self.assertRaisesRegex(InstallError, '^TLS_CERTIFICATE_INVALID$'):
+                Certificate.read(self.cert.origin, link)
+
+    def test_certificate_rotation_and_expiry_do_not_replace_saved_scope(self):
+        import datetime
+        from .test_native_install import x509, rsa, hashes, serialization, NameOID
+        from routerkit_installer.native_tls import Certificate
+        self.trust.enroll(self.cert, confirmed=True)
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Synthetic rotation')])
+        now = datetime.datetime.now(datetime.timezone.utc)
+        import ipaddress
+        builder = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(hours=2))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address('192.168.1.1'))]), critical=False))
+        expired = builder.not_valid_after(now - datetime.timedelta(hours=1)).sign(key, hashes.SHA256())
+        with self.assertRaisesRegex(InstallError, 'TLS_CERTIFICATE_EXPIRED'):
+            Certificate.parse(self.cert.origin, expired.public_bytes(serialization.Encoding.PEM))
+        rotated = builder.not_valid_after(now + datetime.timedelta(hours=1)).sign(key, hashes.SHA256())
+        cert = Certificate.parse(self.cert.origin, rotated.public_bytes(serialization.Encoding.PEM))
+        with self.assertRaisesRegex(InstallError, 'TLS_ENROLLMENT_CERTIFICATE_CHANGED'):
+            self.trust.enroll(cert, confirmed=True)
+        self.assertEqual(self.trust.load(self.cert.origin), self.cert)
+
+    def test_reconnect_rechecks_authenticated_identity_and_discards_changed_session(self):
+        from unittest.mock import Mock
+        wire = Native(self.cert.origin, certificate=self.cert)
+        wire.expected_identity = 'a' * 64
+        def exchange(method, path, value=None):
+            if method == 'GET':
+                wire.cookie = 'test=session'
+                return 401, {'x-ndm-realm': 'Synthetic', 'x-ndm-challenge': 'a' * 32}, b'{}'
+            return 200, {}, b'{}'
+        wire._wire = Mock(side_effect=exchange)
+        wire.identity = Mock(return_value={'identity_sha256': 'b' * 64})
+        with self.assertRaisesRegex(InstallError, 'TLS_ENROLLMENT_TARGET_CHANGED'):
+            wire.login(USER, SECRET)
+        self.assertFalse(wire.authenticated)
+        self.assertEqual(wire.cookie, '')
+
+
+
 if __name__ == "__main__":
     unittest.main()

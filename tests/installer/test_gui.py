@@ -98,6 +98,7 @@ class GuiTests(unittest.TestCase):
         self.assertIn("Синтетический", self.window.notice.text())
         self.assertEqual(self.window.disks.currentIndex(), 0)
         self.window.disks.setCurrentIndex(1)
+        self.idle()
         self.window.erase.setChecked(True)
         self.window.reboot.setChecked(True)
         self.capture("03-storage")

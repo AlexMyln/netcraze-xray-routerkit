@@ -37,6 +37,17 @@ runtime capsule и точное acceptance для модели/сборки/оп
 Отдельный PR #64 с firmware matrix в эту ветку не включён; последующий adapter
 должен использовать точные комбинации, без вывода поддержки из префиксов версий.
 
+## Подготовка новой флешки
+
+До единственного согласия на стирание USB-экран показывает необратимый план для
+конкретного target: роутер/сборка, USB serial/port/size и точные UUID разделов.
+Неиспользуемый auto-mounted USB проходит отдельно accepted typed unmount,
+readback, затем SWAP + EXT4 initialization. Busy/in-use/internal/system/ambiguous/
+existing OPKG остаются заблокированы. Смена UUID или неизвестный результат не
+разрешают новую запись. Этот source GUI flow не требует форматирования на ПК
+или ручных shell/Python/Git. Реальное media/component поведение остаётся gate
+аппаратной приёмки.
+
 ## Portable-сборки
 
 Сборка GUI/seed требует закоммиченных tracked-исходников и повторно проверяет
@@ -83,9 +94,13 @@ GUI читает её сохранённый результат. Python не о�
 Пароль администратора роутера не становится паролем панели и не пишется на USB.
 Нет telemetry, cloud relay, command console или raw native passthrough.
 
-HTTPS проверяет сертификат и hostname. Можно выбрать сертификат, полученный
-независимым доверенным способом, только для этого соединения. OS roots не меняются,
-непроверенный сертификат не принимается. Отдельное явное согласие на LAN HTTP
+HTTPS проверяет сертификат и hostname. Выберите один публичный PEM/DER-сертификат,
+полученный независимым доверенным способом, проверьте exact address/SHA-256/expiry
+и явно подтвердите независимую сверку. Приложение проверяет IP SAN, срок и exact
+leaf до authentication. Private per-origin trust переживает restart и привязывает
+authenticated identity роутера; OS/browser roots не меняются, network TOFU нет.
+Изменение адреса, сертификата или identity требует отдельной проверки. См.
+[границу native-доверия](architecture/native-seed.ru.md#auto-mounted-usb-и-первое-native-tls-доверие-source-continuation). Отдельное явное согласие на LAN HTTP
 касается только native login/диагностики, с видимым сообщением о незашифрованном
 соединении; оно не разрешает HTTP downloads источников/артефактов или provisioning.
 

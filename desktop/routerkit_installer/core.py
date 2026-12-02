@@ -70,7 +70,14 @@ class Installer:
         self.transport.eligible(value)  # Exact tuple + capability + provenance, not version >= X.
         return value
 
-    def confirm(self, discovered, disk_id, *, erase, components_reboot):
+    def storage_plan(self, discovered, disk_id):
+        binding = disk_binding(discovered, disk_id)
+        if hasattr(self.transport, 'storage_plan'):
+            return self.transport.storage_plan(discovered, binding)
+        require(not next(d for d in discovered['disks'] if d['id'] == disk_id)['mounted'], 'MOUNTED_STORAGE_HANDOFF')
+        return None
+
+    def confirm(self, discovered, disk_id, *, erase, components_reboot, storage_plan=None):
         require(erase is True and components_reboot is True, "STORAGE_CONFIRMATION_REQUIRED")
         with self.store.locked():
             require(self.store.read() is None, "EXISTING_RECEIPT_RESUME_REQUIRED")
@@ -78,19 +85,23 @@ class Installer:
             binding = disk_binding(discovered, disk_id)
             require(disk_binding(current, disk_id) == binding and current == discovered, "TARGET_CHANGED_BEFORE_CONFIRMATION")
             disk = next(d for d in current["disks"] if d["id"] == disk_id)
-            require(not disk["mounted"], "MOUNTED_STORAGE_HANDOFF")
+            current_plan = self.storage_plan(current, disk_id)
+            require(storage_plan is None or storage_plan == current_plan, 'CONFIRMED_USB_PLAN_CHANGED')
+            require(not disk['mounted'] or current_plan is not None, 'MOUNTED_STORAGE_HANDOFF')
             receipt = {"schema": "routerkit.desktop-install.v1", "binding": binding,
-                "confirmation": digest(binding), "boot_before": current["boot"],
+                "confirmation": digest(binding if current_plan is None else {"binding": binding, "storage_plan": current_plan}), "storage_plan": current_plan, "boot_before": current["boot"],
                 "completed": [], "pending": None, "cancelled": False, "handoff": None, "scope": None}
             self.store.write(receipt)
             return receipt
 
     def receipt(self):
         r = self.store.read()
-        require(isinstance(r, dict) and set(r) == {"schema", "binding", "confirmation", "boot_before", "completed", "pending", "cancelled", "handoff", "scope"}
+        if isinstance(r, dict) and 'storage_plan' not in r:
+            r['storage_plan'] = None
+        require(isinstance(r, dict) and set(r) == {"storage_plan", "schema", "binding", "confirmation", "boot_before", "completed", "pending", "cancelled", "handoff", "scope"}
                 and r["schema"] == "routerkit.desktop-install.v1" and type(r["cancelled"]) is bool
                 and isinstance(r["completed"], list) and r["completed"] == list(STAGES[:len(r["completed"])])
-                and r["confirmation"] == digest(r["binding"]), "RECEIPT_INVALID")
+                and r["confirmation"] == digest(r["binding"] if r["storage_plan"] is None else {"binding": r["binding"], "storage_plan": r["storage_plan"]}), "RECEIPT_INVALID")
         if r["pending"] is not None:
             p = r["pending"]
             require(isinstance(p, dict) and set(p) == {"stage", "id", "request_digest"}
@@ -160,6 +171,8 @@ class Installer:
                     require(result is not None, "OPERATION_OUTCOME_UNKNOWN")
                 else:
                     args = {"binding": r["binding"]}
+                    if stage == 'format' and r['storage_plan'] is not None:
+                        args['storage_plan'] = r['storage_plan']
                     if stage == "components":
                         args["required"] = list(COMPONENTS)
                     elif stage == "reboot":
