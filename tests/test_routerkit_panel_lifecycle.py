@@ -75,11 +75,11 @@ class SetupTests(fixtures.PrivateRoot):
         update.panel_compatibility(self.root, {}, self.root)  # old #62 without panel
         self.put(panel.CONFIG, {})
         self.error('PANEL_PACKAGE_HANDOFF', lambda: update.panel_compatibility(self.root, {}, self.root))
-        required = {'scripts/routerkit_home.py', 'scripts/routerkit_home_native.py', 'scripts/routerkit_panel.py', 'scripts/routerkit_panel_boot.py', 'scripts/routerkit_panel_remote.py', 'assets/panel/index.html', 'assets/panel/app.js', 'assets/panel/style.css'}
+        required = {'scripts/routerkit_home.py', 'scripts/routerkit_home_native.py', 'scripts/routerkit_panel.py', 'scripts/routerkit_panel_boot.py', 'assets/panel/index.html', 'assets/panel/app.js', 'assets/panel/style.css'}
         for name in required:
             self.put('candidate/' + name, b'synthetic')
         self.put('lib/routerkit/panel-v1/routerkit_panel_boot.py', b'accepted stable bootstrap')
-        self.error('PANEL_BOOT_ABI_HANDOFF', lambda: update.panel_compatibility(self.root, dict.fromkeys(required), self.root / 'candidate'))
+        self.error('PANEL_BOOT_ABI_HANDOFF', lambda: update.panel_compatibility(self.root, {name: {'sha256': c.digest(b'synthetic'), 'size': len(b'synthetic'), 'mode': 0o600} for name in required}, self.root / 'candidate'))
     def test_old_package_without_panel_is_allowed_but_incomplete_panel_is_not(self):
         self.assertTrue(package.PANEL_FILES.issuperset({'assets/panel/app.js', 'scripts/routerkit_panel.py'}))
         # Validation happens before candidate imports; use the existing synthetic
@@ -100,6 +100,60 @@ class SetupTests(fixtures.PrivateRoot):
             self.assertTrue(package.allowed_content(name))
         for name in ('assets/panel/private.json', 'assets/panel/../app.js', 'assets/panel/nested/app.js', 'assets/panel/config.secret', '/assets/panel/app.js'):
             self.assertFalse(package.allowed_content(name))
+
+class RemoteClosureTests(fixtures.PrivateRoot):
+    def test_legacy_panel_apply_update_and_rollback_keeps_full_v1_compatible(self):
+        pipeline = tuples.PipelineTests(); pipeline.setUp(); self.addCleanup(pipeline.doCleanups)
+        root = pipeline.root
+        # Real immutable pre-remote owner bytes, with the existing full panel-v1
+        # assets/dependencies, rather than a fake declaration that omits imports.
+        for name in ('scripts/routerkit_home.py', 'scripts/routerkit_panel.py'):
+            data = subprocess.check_output(['git', 'show', '3837d65de7eb8eae50480d1642aed6aa502a9f55:' + name], cwd=SCRIPTS.parent)
+            (pipeline.repo / name).write_bytes(data)
+        (pipeline.repo / 'scripts/routerkit_panel_remote.py').unlink()
+        self.assertEqual(pipeline.adopt(), 'UPDATED')
+        accepted, old_tree = c.active(root)
+        self.assertNotIn('scripts/routerkit_panel_remote.py', accepted['files'])
+        pipeline.fixture.put(panel.CONFIG, c.encode({'synthetic': 'existing panel-v1 state'}))
+        pipeline.fixture.put('lib/routerkit/panel-v1/routerkit_panel_boot.py', (SCRIPTS / 'routerkit_panel_boot.py').read_bytes())
+        update.panel_compatibility(root, accepted['files'], old_tree)  # old apply/reuse
+        before = update.snapshot(root)
+        meta, staged, archive = pipeline.candidate()
+        self.assertEqual(update.apply(root, meta, staged, archive=archive, runtime=pipeline.runtime), 'UPDATED')
+        self.assertIn('scripts/routerkit_panel_remote.py', c.active(root)[0]['files'])
+        with pipeline.fixture.recovery_adapter():
+            self.assertEqual(update.rollback(root, pipeline.runtime), 'ROLLED_BACK')
+        self.assertEqual(c.active(root)[0], accepted)
+        self.assertEqual(update.snapshot(root), before)
+        self.assertFalse((root / c.JOURNAL).exists())
+    def test_new_generation_missing_remote_dependency_is_rejected_before_cutover(self):
+        pipeline = tuples.PipelineTests(); pipeline.setUp(); self.addCleanup(pipeline.doCleanups)
+        self.assertEqual(pipeline.adopt(), 'UPDATED')
+        root = pipeline.root
+        pipeline.fixture.put(panel.CONFIG, c.encode({'synthetic': 'installed panel'}))
+        pipeline.fixture.put('lib/routerkit/panel-v1/routerkit_panel_boot.py', (SCRIPTS / 'routerkit_panel_boot.py').read_bytes())
+        meta, staged, archive = pipeline.candidate()
+        meta['files'].pop('scripts/routerkit_panel_remote.py')
+        (staged / 'scripts/routerkit_panel_remote.py').unlink()
+        c.verify_tree(staged, meta['files'])  # manifest consistency alone is insufficient
+        before = update.snapshot(root)
+        self.error('PANEL_FILES_INCOMPLETE', lambda: package.verify_panel_closure(meta['files'], staged))
+        self.error('PANEL_PACKAGE_HANDOFF', lambda: update.apply(root, meta, staged, archive=archive, runtime=pipeline.runtime))
+        self.assertEqual(update.snapshot(root), before)
+        self.assertFalse((root / c.JOURNAL).exists())
+    def test_partial_base_and_invalid_or_drifted_importer_are_not_legacy(self):
+        required = set(package.PANEL_FILES)
+        for name in required:
+            self.put('candidate/' + name, b'# complete synthetic base owner\n')
+        files = {name: {'sha256': c.digest(b'# complete synthetic base owner\n'), 'size': len(b'# complete synthetic base owner\n'), 'mode': 0o600} for name in required}
+        candidate = self.root / 'candidate'
+        package.verify_panel_closure(files, candidate)
+        self.error('PANEL_FILES_INCOMPLETE', lambda: package.verify_panel_closure({k:v for k,v in files.items() if k != 'assets/panel/app.js'}, candidate))
+        for data in (b'from routerkit_panel_remote import status\n', b'import routerkit_panel_remote as remote\n', b'from broken syntax'):
+            self.put('candidate/scripts/routerkit_home.py', data)
+            current = dict(files, **{'scripts/routerkit_home.py': {'sha256': c.digest(data), 'size': len(data), 'mode': 0o600}})
+            self.error('PANEL_FILES_INCOMPLETE', lambda: package.verify_panel_closure(current, candidate))
+        self.error('PANEL_FILES_INCOMPLETE', lambda: package.verify_panel_closure(files, candidate))
 
 class GenerationTests(unittest.TestCase):
     def setUp(self):

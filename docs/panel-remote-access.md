@@ -70,9 +70,11 @@ Intent lives at the generic private target path
 binds the exact active record, LAN origin and public TLS certificate fingerprint.
 Identical intent reuses its ID. Different intent or binding is a conflict; a plan
 for a changed generation/certificate is stale. Package tuple rollback does not
-restore this optional intent, auth or access state. An older panel package missing
-the new required helper receives the existing `PANEL_PACKAGE_HANDOFF`; it is not
-silently used to retire the current panel.
+restore this optional intent, auth or access state. A complete older panel-v1 package remains compatible for apply/rollback. The
+verified source of the panel/Home owners is parsed without executing it: a new
+generation importing the remote helper must include that helper. A partial base
+panel or missing new dependency receives `PANEL_PACKAGE_HANDOFF` before cutover;
+the frozen supervisor ABI remains unchanged.
 
 ## Deterministic source plan and verification limits
 
