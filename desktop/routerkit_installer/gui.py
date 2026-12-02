@@ -34,7 +34,7 @@ ERRORS = {
     "TLS_CERTIFICATE_VERIFICATION_FAILED": "TLS не подтвердил сертификат или адрес. Получите сертификат доверенным способом; автоматическое принятие неизвестного сертификата запрещено.",
     "TLS_ENROLLMENT_ORIGIN_CHANGED": "Адрес отличается от сохранённого TLS-доверия. Автоматический перенос доверия запрещён.",
     "TLS_ENROLLMENT_CERTIFICATE_CHANGED": "Сертификат изменился. Нужна отдельная проверка нового доверия; сохранённый сертификат не заменён.",
-    "TLS_ENROLLMENT_TARGET_CHANGED": "Authenticated identity роутера отличается от сохранённого TLS-доверия. Продолжение остановлено.",
+    "TLS_ENROLLMENT_TARGET_CHANGED": "Идентификатор роутера отличается от сохранённого TLS-доверия. Продолжение остановлено.",
     "CONFIRMED_USB_PLAN_CHANGED": "Разделы или UUID USB отличаются от подтверждённого плана. Дальнейшие записи остановлены.",
     "MOUNTED_STORAGE_HANDOFF": "USB используется приложением либо его состояние не подтверждено. Автоматическое отключение и форматирование запрещены.",
     "LOCAL_HTTP_CONFIRMATION_REQUIRED": "Для HTTP подтвердите, что используете доверенную домашнюю сеть.",
@@ -430,7 +430,7 @@ class Wizard(QMainWindow):
         if self.transport.evidence == 'synthetic':
             self.notice.setText("Синтетический стенд · оборудование не подключено\nПроверяется работа мастера, native/seed и общих owners; аппаратная приёмка отсутствует.")
         else:
-            self.notice.setText("Подписанный комплект проверен. Каждая запись требует принятого exact native contract и свежего readback.")
+            self.notice.setText("Подписанный комплект проверен. Каждая запись требует разрешённой модели/сборки и повторной проверки настроек.")
         if 'complete' in result:
             return self.finished(result['complete'])
         if "resume" in result:

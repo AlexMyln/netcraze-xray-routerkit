@@ -53,7 +53,11 @@ existing OPKG остаются заблокированы. Смена UUID ил�
 Сборка GUI/seed требует закоммиченных tracked-исходников и повторно проверяет
 их состояние перед публикацией результата. Staged/unstaged изменения дают
 `COMMITTED_SOURCE_REQUIRED`; untracked-файлы пользователя остаются исключены.
-Так `source_commit` соответствует проверенному состоянию Git.
+Так `source_commit` соответствует проверенному состоянию Git. Runtime, bootstrap
+и lock поставляются из точных закоммиченных Git blobs: Git-clean CRLF checkout
+Windows не меняет bytes для target. Git-чтения builders отключают replace objects,
+поэтому локальные replace refs не подменяют pinned source. Verifiers сравнивают
+точные bytes без нормализации переводов строк.
 
 CI независимо собирает Windows Server 2022 x64 и Ubuntu 22.04 x64 с CPython 3.12,
 PySide6 Essentials 6.8.3 и PyInstaller 6.12.0. Целевые desktop-системы: Windows

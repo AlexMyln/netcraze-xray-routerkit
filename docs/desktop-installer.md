@@ -53,7 +53,11 @@ this source GUI flow. Real media/component behavior is still an acceptance gate.
 Maintainer GUI/seed builds require committed tracked source and recheck its
 identity before publishing output. Unstaged or staged changes return
 `COMMITTED_SOURCE_REQUIRED`; untracked operator files remain excluded. This
-keeps the recorded `source_commit` tied to the reviewed Git state.
+keeps the recorded `source_commit` tied to the reviewed Git state. Runtime,
+bootstrap and lock delivery reads canonical committed Git blobs, so a clean CRLF
+Windows checkout cannot change target bytes. Builder Git reads disable replace
+objects; local replacement refs cannot substitute the pinned source. Verifiers
+compare exact bytes without line-ending normalization.
 
 CI builds independently on Windows Server 2022 x64 and Ubuntu 22.04 x64 with
 CPython 3.12, pinned PySide6 Essentials 6.8.3 and PyInstaller 6.12.0. The target
