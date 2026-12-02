@@ -22,6 +22,8 @@ ACTIONS = {
     'source.inspect': {'kind', 'source'},
     'source.apply': {'candidate_id', 'selection', 'confirm', 'enroll'},
     'source.recover': {'confirm'},
+    'remote.request': {'external_origin', 'native_user', 'consent', 'confirm'},
+    'remote.plan': {'request_id'}, 'remote.forget': {'request_id', 'confirm'},
     'routing.change': {'add_domains', 'remove_domains', 'add_services', 'remove_services'},
     'device.assign': {'device', 'slot', 'confirm', 'normal_path'},
     'device.normal': {'device', 'confirm', 'normal_path'},
@@ -41,6 +43,9 @@ def validate_request(value):
             reject()
     if 'confirm' in params and not params['confirm']:
         reject('CONFIRMATION_REQUIRED')
+    if action.startswith('remote.'):
+        from routerkit_panel_remote import validate_params
+        validate_params(action, params)
     if action == 'source.inspect' and (params['kind'] not in ('json', 'https') or not isinstance(params['source'], str) or not 1 <= len(params['source'].encode()) <= MAX_BODY - 4096):
         reject()
     if action == 'source.apply':
@@ -133,6 +138,8 @@ class Home:
         runtime = verify_runtime(AutostartPaths(self.root), expected_ports=tuple(p['port'] for p in profiles))
         override = load_overrides(state_path(self.root))
         native = self.native_inventory()
+        from routerkit_panel_remote import status as remote_status
+        panel_config = private_json(self.root, 'etc/routerkit/panel/config.json', {})
         return {
             'schema': 'routerkit.home.v1', 'running': runtime.ok,
             'profiles': [{'slot': n + 1, 'label': 'Профиль %d' % (n + 1), 'port': p['port'], 'listening': runtime.ok and p['port'] in runtime.listeners} for n, p in enumerate(profiles)],
@@ -143,6 +150,7 @@ class Home:
             'direct_domains': list(override.direct_domains) if override else [],
             'direct_services': list(override.direct_services) if override else [],
             'services': list(available_service_names(self.repo)), **native,
+            'remote_access': remote_status(self.root, panel_config.get('access', 'home')),
         }
 
     def native_transport(self):
@@ -295,6 +303,17 @@ class Home:
                 return {'result': 'SOURCE_RECOVERED'}
             from routerkit_mutation import require_source_consistent
             require_source_consistent(self.root)
+            if action.startswith('remote.'):
+                import routerkit_panel_remote as remote
+                if action == 'remote.request':
+                    return remote.prepare(self.root, params)
+                if action == 'remote.forget':
+                    return remote.forget(self.root, params['request_id'])
+                try:
+                    transport = self.native_transport()
+                except Exception:
+                    transport = None
+                return remote.plan(self.root, params['request_id'], transport)
             if action.startswith('update.'):
                 # Reuse the authenticated updater without duplicating its authority.
                 import routerkit_update as update

@@ -421,6 +421,10 @@ def panel_compatibility(root, files, generation):
                 "assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"}
     if not required.issubset(files):
         raise c.ControlError("PANEL_PACKAGE_HANDOFF", 1)
+    try:
+        package.verify_panel_closure(files, generation)
+    except c.ControlError:
+        raise c.ControlError("PANEL_PACKAGE_HANDOFF", 1) from None
     installed = c.read(root / "lib/routerkit/panel-v1/routerkit_panel_boot.py")[0]
     if c.read(generation / "scripts/routerkit_panel_boot.py")[0] != installed:
         raise c.ControlError("PANEL_BOOT_ABI_HANDOFF", 1)

@@ -432,7 +432,8 @@ class Handler(BaseHTTPRequestHandler):
         hosts = self.headers.get_all('Host') or []
         if hosts != [urlsplit(origin).netloc]:
             fail('HOST_REJECTED', 403)
-        if self.headers.get('Origin') not in (None, origin) or (method == 'POST' and self.headers.get('Origin') != origin):
+        origins = self.headers.get_all('Origin') or []
+        if origins not in ([], [origin]) or (method == 'POST' and origins != [origin]):
             fail('ORIGIN_REJECTED', 403)
         if self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
             fail('CROSS_SITE_REJECTED', 403)
@@ -528,20 +529,13 @@ def listener_ready(root, config):
             connection.close()
 
 
-def access_handoff(access):
+def access_handoff(access, root=None):
+    from routerkit_panel_remote import status, handoff, BLOCKERS
+    if root is not None:
+        return status(root, access)
     if access == 'home':
         return {'result': 'DISABLED', 'configured': False}
-    return {
-        'result': 'NATIVE_HTTPS_PROXY_HANDOFF', 'configured': False,
-        'capability': 'native_authenticated_https_web_application',
-        'required_evidence': ['router_mode_and_component_inventory',
-                              'explicit_cloud_domain_consent',
-                              'verified_https_upstream_to_entware',
-                              'upstream_certificate_trust',
-                              'exact_external_host_origin_enrollment',
-                              'native_readback_then_verified_save'],
-        'automatic_router_writes': False,
-    }
+    return handoff(blockers=('REMOTE_REQUEST_REQUIRED',) + BLOCKERS)
 
 
 def setup(root, bind, port, access, password, endpoint_manifest_file=None):
@@ -665,7 +659,8 @@ def main(argv=None):
             result = {'result': 'PANEL_DISABLED'}
         else:
             config = load_config(root)
-            result = {'result': 'CONFIGURED', 'origin': config['origin'], 'access': config['access'], 'remote_access': access_handoff(config['access'])['result'], 'access_handoff': access_handoff(config['access'])}
+            access = access_handoff(config['access'], root)
+            result = {'result': 'CONFIGURED', 'origin': config['origin'], 'access': config['access'], 'remote_access': access['result'], 'access_handoff': access}
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except BaseException as exc:

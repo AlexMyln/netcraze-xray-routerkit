@@ -91,6 +91,34 @@ def validate_metadata(data, *, now=None, minimum=1):
 def allowed_content(name):
     return schema.allowed_content(name)
 
+
+def verify_panel_closure(files, generation):
+    """Preserve complete panel-v1; require remote helper only for its importers.
+
+    Parse authenticated source bytes without executing candidate code. Legacy
+    complete panel-v1 owners have no remote import and retain rollback support.
+    New owners cannot omit their dependency, even if it is absent from metadata.
+    The common metadata schema still rejects a partial base panel payload.
+    """
+    remote = 'scripts/routerkit_panel_remote.py'
+    if not (PANEL_FILES | {remote}).intersection(files):
+        return
+    if not PANEL_FILES.issubset(files):
+        fail('PANEL_FILES_INCOMPLETE')
+    for name in ('scripts/routerkit_home.py', 'scripts/routerkit_panel.py'):
+        data, _ = read(Path(generation) / name, MAX_FILE)
+        if digest(data) != files[name]['sha256'] or len(data) != files[name]['size']:
+            fail('PANEL_FILES_INCOMPLETE')
+        try:
+            tree = ast.parse(data)
+        except (SyntaxError, ValueError):
+            fail('PANEL_FILES_INCOMPLETE')
+        needs_remote = any((isinstance(node, ast.ImportFrom) and node.module == 'routerkit_panel_remote')
+                           or (isinstance(node, ast.Import) and any(alias.name == 'routerkit_panel_remote' for alias in node.names))
+                           for node in ast.walk(tree))
+        if needs_remote and remote not in files:
+            fail('PANEL_FILES_INCOMPLETE')
+
 def unpack(archive, value, destination):
     data, _ = read(archive, MAX_PACKAGE)
     if len(data) != value["package"]["size"] or digest(data) != value["package"]["sha256"]:
@@ -124,6 +152,7 @@ def unpack(archive, value, destination):
         if seen != set(value["files"]):
             fail("ARCHIVE_INCOMPLETE")
     verify_tree(destination, value["files"])
+    verify_panel_closure(value["files"], destination)
     if decode(read(destination / "manifests/xray-artifacts.json")[0]) != value["xray"]:
         fail("XRAY_PIN_MISMATCH")
     if read(destination / "scripts/routerkit-subscription.py")[0] != Path(__file__).with_name("routerkit-subscription.py").read_bytes():
@@ -166,6 +195,7 @@ def build(source, output, *, version, sequence, expires, source_commit, package_
             fail("PUBLIC_CONTENT_REJECTED")
         files[name] = {"sha256": digest(data), "size": len(data), "mode": 0o600}
         contents[name] = data
+    verify_panel_closure(files, source)
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     archive = output / "routerkit.tar"
     with tarfile.open(str(archive), "w", format=tarfile.USTAR_FORMAT) as tar:

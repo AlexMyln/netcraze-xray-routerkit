@@ -172,3 +172,10 @@ publication остаются отдельными этапами.
 Для pre-existing VPN assignment без сохранённого ordinary path диалог явно предлагает основную политику как путь возврата; только подтверждение такого выбора разрешает изменение. Exact NOOP не требует угадывать прежний путь. Несовпадение parser-visible saved/running policies до write возвращает `STARTUP_STATE_DRIFT`, без persistence чужих несохранённых изменений.
 
 [Desktop preview первой установки](desktop-installer.ru.md) выполняет cold-start мастер на ПК. Он не обходит working-runtime/adoption gate панели. Native seed delivery и первичное доверие сертификату остаются явными acceptance gaps.
+
+
+[Дополнительный remote запрос и read-only план](panel-remote-access.ru.md) используют общий
+authenticated allowlist и защищённое намерение. UI явно выбирает cloud/domain/
+native HTTPS scope. Native writes/save и активация внешнего Origin заблокированы
+до точной firmware, upstream CA/name и native auth/browser приёмки. Совпадение
+исходной проекции никогда не разрешает save.

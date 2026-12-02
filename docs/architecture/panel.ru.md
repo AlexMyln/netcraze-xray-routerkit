@@ -141,3 +141,10 @@ firmware matrix.
 Remote native HTTPS access остаётся typed capability handoff из
 [эксплуатации](../panel.ru.md). Exact LAN Host/Origin не расширяется произвольным
 cloud domain. Authority/channel/key не публикуются.
+
+
+[Дополнительный remote запрос и read-only план](../panel-remote-access.ru.md) используют общий
+authenticated allowlist и защищённое намерение. UI явно выбирает cloud/domain/
+native HTTPS scope. Native writes/save и активация внешнего Origin заблокированы
+до точной firmware, upstream CA/name и native auth/browser приёмки. Совпадение
+исходной проекции никогда не разрешает save.
