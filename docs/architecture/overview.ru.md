@@ -72,6 +72,8 @@ Native операции используют protected snapshots, минимал
 - [Subscription record от 2026-10-31](../hardware/subscription-refresh-acceptance-2026-10-31.md) описывает ограниченные worker/cron checks на установленном runtime без новой reboot или real-client приёмки.
 - Более новые shared-scanner/config-install changes имеют offline/synthetic regression и CI evidence. Они не распространяют датированные hardware records на каждую ревизию, модель или прошивку.
 
+Явный [native syntax contract 5.1.8](../hardware/nc3812-netcrazeos-5.1.8.ru.md) добавлен отдельно от аппаратной приёмки; наблюдения 2026-10-17 исторические, fixture синтетический. Он не расширяет current Xray/JSON/update/panel/desktop acceptance.
+
 [Firmware ledger/матрица 2026-12-01](../hardware/firmware-compatibility.ru.md) добавляет актуальные model/channel/archive источники и [acceptance packet](../hardware/firmware-canary.ru.md). Рассмотренная runtime revision записана явно; synthetic evidence не имеет firmware scope. Текущая hardware validation пуста: изолированного canary нет. NetcrazeOS 5.1.5 остаётся исторической нижней границей, а не заявлением о поддержке каждой следующей model/build/operation. Расширение native contract и remote HTTPS панели остаются конкретными gates.
 
 ## Панель Entware

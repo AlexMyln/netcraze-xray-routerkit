@@ -80,6 +80,25 @@ class FirmwareEvidenceTests(unittest.TestCase):
         self.assertIn('hardware-20260909', old['historical_context'])
         self.assertEqual(self.query(operation='panel_remote')['status'], 'unsupported_capability_handoff')
 
+    def test_new_native_syntax_contract_does_not_promote_dated_hardware_ledger(self):
+        import routerkit_netcraze_live as native
+        self.assertIn('nc3812-netcrazeos-5.1.8', native.SUPPORTED_CONTRACTS)
+        self.assertEqual(self.ledger['routerkit_revision'], '137b4a80acfab48b7ce9687633980ef14f15f96f')
+        identity = dict(model='NC-3812', channel='main', display_version='5.1.8',
+                        exact_build='5.01.C.8.0-2', revision=self.ledger['routerkit_revision'])
+        packet = f.packet(self.ledger, identity)
+        self.assertEqual(self.ledger['hardware'], [])
+        for row in packet['matrix']:
+            self.assertNotEqual(row['hardware'], 'currently_hardware_validated')
+            self.assertFalse(row['write_authorized'])
+        native_row = next(r for r in packet['matrix'] if r['operation'] == 'native_policy')
+        self.assertEqual(native_row['native_contract'], 'unsupported_exact_contract_needs_review')
+        for changed in ({'channel': 'preview'}, {'model': 'NC-3811'}, {'display_version': '5.1.80'},
+                        {'exact_build': '5.01.C.8.0-3'}, {'revision': '0' * 40}):
+            row = self.query(operation='native_policy', **{**identity, **changed})
+            self.assertNotEqual(row['hardware'], 'currently_hardware_validated')
+            self.assertFalse(row['write_authorized'])
+
     def test_every_operation_honors_a_capability_handoff(self):
         data = self.fresh()
         next(o for o in data['operations'] if o['operation'] == 'bootstrap_install')['implementation_gate'] = 'capability_handoff'

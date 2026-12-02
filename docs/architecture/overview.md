@@ -72,6 +72,8 @@ Native operations use protected snapshots, RouterKit's resolved minimal delta, r
 - The [2026-10-31 subscription record](../hardware/subscription-refresh-acceptance-2026-10-31.md) records bounded worker/cron checks on an existing runtime, with no new reboot or real-client acceptance.
 - The newer shared-scanner/config-install changes have offline/synthetic regression and CI evidence. Those checks do not extend the dated hardware records to every revision, model or firmware.
 
+The explicit [5.1.8 native syntax contract](../hardware/nc3812-netcrazeos-5.1.8.md) is separate from hardware acceptance; the 2026-10-17 observations are historical and the fixture is synthetic. It does not extend current Xray/JSON/update/panel/desktop acceptance.
+
 The [2026-12-01 firmware ledger/matrix](../hardware/firmware-compatibility.md) adds current model/channel/archive research and an [acceptance packet](../hardware/firmware-canary.md). Its reviewed runtime revision is recorded explicitly; synthetic evidence has no firmware scope. Current hardware validation remains empty because no isolated canary was available. NetcrazeOS 5.1.5 remains a historical lower bound, not a declaration that every later model/build/operation is supported. Native contract expansion and panel remote HTTPS remain specific gates.
 
 ## Entware panel

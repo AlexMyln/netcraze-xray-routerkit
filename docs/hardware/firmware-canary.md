@@ -94,9 +94,10 @@ setup on an unadopted runtime or provision production authority to satisfy it.
    receipt. Check old configuration remains on missing/ambiguous identity and
    candidate failure. Static JSON cannot pass recurring-refresh acceptance.
 3. **Native:** first confirm the observed model/build's exact parser-visible schema.
-   The current native/orchestrator named contract is NC-3812 5.1.5. A new tuple
-   requires a reviewed contract adaptation/valid+negative fixtures before mutable
-   use; never pass the old label merely to enable it. Feed protected snapshots and
+   At the ledger's reviewed runtime, the named contract is NC-3812 5.1.5.
+   The later [5.1.8 syntax selector](nc3812-netcrazeos-5.1.8.md) does not update
+   this dated ledger or prove the tuple. An unreviewed tuple requires reviewed
+   contract adaptation and valid/negative fixtures before mutable use; never pass the old label merely to enable it. Feed protected snapshots and
    accepted endpoint manifest into `routerkit-netcraze-external.py plan/verify`.
    Execute only its resolved delta; obtain a fresh running snapshot, verify, save
    only if authorized by the verifier, verify fresh startup state, and exercise the

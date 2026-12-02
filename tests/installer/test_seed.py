@@ -23,6 +23,22 @@ class LockTests(unittest.TestCase):
         s.lock_validate(self.lock)
         self.assertEqual(len(self.lock["packages"]), 51)
         self.assertNotIn("dropbear", [p["name"] for p in self.lock["packages"]])
+
+    def test_native_syntax_allowlist_cannot_supply_desktop_firmware_acceptance(self):
+        import routerkit_netcraze_live as native
+        self.assertIn('nc3812-netcrazeos-5.1.8', native.SUPPORTED_CONTRACTS)
+        exact = dict(model='NC-3812', title='5.1.8', release='5.01.C.8.0-2',
+                     firmware_release='5.1.8', sandbox='stable', arch='aarch64')
+        seed = s.VerifiedSeed({'schema': 'routerkit.seed.v2', 'acceptance': []}, b'')
+        for operation in ('snapshot', 'components', 'initialize-ext4', 'seed-upload', 'opkg-activate', 'runtime-reboot'):
+            with self.subTest(operation=operation), self.assertRaisesRegex(s.SeedError, 'EXACT_FIRMWARE_ACCEPTANCE_REQUIRED'):
+                seed.eligible(exact, operation)
+        # In-memory gate test only; no signed bundle or hardware row is created.
+        seed.metadata['acceptance'] = [{'target': exact, 'operation': 'snapshot', 'evidence': 'hardware'}]
+        for field, value in (('model', 'NC-3811'), ('title', '5.1.80'), ('release', '5.01.C.8.0-3'),
+                             ('sandbox', 'preview'), ('arch', 'arm64')):
+            with self.subTest(field=field), self.assertRaisesRegex(s.SeedError, 'EXACT_FIRMWARE_ACCEPTANCE_REQUIRED'):
+                seed.eligible({**exact, field: value}, 'snapshot')
         self.assertEqual(self.lock["providers"], {"ca-certs": "ca-bundle"})
 
     def test_missing_dependency_provider_wrong_arch_versioned_url_hash(self):
