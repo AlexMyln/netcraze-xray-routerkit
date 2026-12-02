@@ -1,8 +1,9 @@
-# Sanitized native syntax observed on NC-3812, 5.1.8 / 5.01.C.8.0-2.
-# Only Proxy/Policy syntax is retained; the client MAC is synthetic.
+# Synthetic reconstruction of syntax reported in the 2026-10-17 NC-3812 audit.
+# No retained raw capture/hash independently binds this example to firmware.
+# Descriptions and the client MAC are examples; only Proxy/Policy syntax remains.
 # This is not runtime, write, reboot, or rollback acceptance evidence.
 interface Proxy0
-    description XRAY-NL
+    description EXAMPLE-PROXY-1
     security-level public
     ip global 3
     proxy protocol socks5
@@ -10,7 +11,7 @@ interface Proxy0
     up
 !
 interface Proxy1
-    description XRAY-SMART-RU
+    description EXAMPLE-PROXY-2
     security-level public
     ip global 2
     proxy protocol socks5
@@ -18,7 +19,7 @@ interface Proxy1
     up
 !
 interface Proxy2
-    description XRAY-US
+    description EXAMPLE-PROXY-3
     security-level public
     ip global 1
     proxy protocol socks5
@@ -26,21 +27,21 @@ interface Proxy2
     up
 !
 ip policy Policy0
-    description VPN-NL
+    description EXAMPLE-POLICY-1
     permit global Proxy0
     no permit global PPPoE0
     no permit global Proxy1
     no permit global Proxy2
 !
 ip policy Policy1
-    description VPN-SMART-RU
+    description EXAMPLE-POLICY-2
     permit global Proxy1
     no permit global PPPoE0
     no permit global Proxy0
     no permit global Proxy2
 !
 ip policy Policy2
-    description VPN-US
+    description EXAMPLE-POLICY-3
     permit global Proxy2
     no permit global PPPoE0
     no permit global Proxy0

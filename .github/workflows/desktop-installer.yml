@@ -1,0 +1,110 @@
+name: Desktop installer preview
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: Portable ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          # Package the reviewed PR source, not GitHub's transient merge ref.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install pinned wheel closure
+        run: 'python -m pip install --require-hashes --only-binary=:all: -r desktop/requirements.lock'
+      - name: Linux GUI libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth xdotool openbox libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
+      - name: Linux Qt platform dependency proof
+        if: runner.os == 'Linux'
+        run: |
+          python -c "from PySide6.QtCore import QLibraryInfo; print(QLibraryInfo.path(QLibraryInfo.PluginsPath))" > /tmp/qt-plugin-root
+          ldd "$(cat /tmp/qt-plugin-root)/platforms/libqxcb.so" | tee /tmp/qt-xcb-deps
+          if rg 'not found' /tmp/qt-xcb-deps; then exit 1; fi
+      - name: Public data guard
+        run: python scripts/check_public_data.py
+      - name: Windows offline provisioning CLI with private ephemeral signer
+        if: runner.os == 'Windows'
+        env:
+          PYTHONPATH: desktop;scripts
+        run: python -m unittest tests.installer.test_bundle_tooling -v
+      - name: Linux offline provisioning CLI with private ephemeral signer
+        if: runner.os == 'Linux'
+        env:
+          PYTHONPATH: desktop:scripts
+        run: python -m unittest tests.installer.test_bundle_tooling -v
+      - name: Windows core and real Qt interactions
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        env:
+          PYTHONPATH: desktop;scripts
+        run: python -u desktop/packaging/test.py
+      - name: Linux core and real Qt interactions under Xvfb
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        env:
+          PYTHONPATH: desktop:scripts
+        run: xvfb-run -a python -u desktop/packaging/test.py
+      - name: Build and inspect artifact closure
+        run: python desktop/packaging/build.py --output app-dist
+      - name: Windows packaged window smoke
+        if: runner.os == 'Windows'
+        run: python desktop/packaging/smoke.py app-dist/RouterKit-Installer/RouterKit-Installer.exe
+      - name: Linux packaged window smoke
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python desktop/packaging/smoke.py app-dist/RouterKit-Installer/RouterKit-Installer
+      - name: Preserve Linux executable modes for graphical extraction
+        if: runner.os == 'Linux'
+        run: python desktop/packaging/archive.py --source app-dist --destination portable
+      - name: Upload inspected public preview only
+        uses: actions/upload-artifact@v4
+        with:
+          name: RouterKit-Installer-${{ runner.os }}-x64-preview
+          path: ${{ runner.os == 'Linux' && 'portable/' || 'app-dist/' }}
+          if-no-files-found: error
+          retention-days: 7
+
+  seed:
+    name: Pinned seed and ARM64 userspace
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Emulator only, no router or physical storage
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - name: Public source guard
+        run: python scripts/check_public_data.py
+      - name: Build exact offline closure without production trust
+        run: python desktop/packaging/seed.py --cache "$RUNNER_TEMP/seed-cache" --output "$RUNNER_TEMP/seed-candidate"
+      - name: Real locked service closure regressions without daemons
+        env:
+          PYTHONPATH: desktop:scripts
+          ROUTERKIT_TEST_ENTWARE_CACHE: ${{ runner.temp }}/seed-cache
+        run: python -m unittest tests.installer.test_seed_closure -v
+      - name: Execute ARM64 tools in isolated temporary userspace
+        run: python desktop/packaging/seed_qa.py --cache "$RUNNER_TEMP/seed-cache" --seed "$RUNNER_TEMP/seed-candidate/seed.tar.gz"
+      # No unsigned Entware binary/seed is published. GPL source/license delivery
+      # and production provisioning remain a separate release responsibility.

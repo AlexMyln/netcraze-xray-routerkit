@@ -15,11 +15,13 @@ Runtime verification fail-closed. RouterKit читает PID file без followi
 - `/proc/<pid>/stat` start time до и после identity checks;
 - executable device/inode identity для `/opt/sbin/xray`;
 - exact command line: `/opt/sbin/xray run -confdir /opt/etc/xray/configs`;
-- bounded `/proc/<pid>/fd` socket ownership;
-- expected listeners на `127.0.0.1:1082`, `127.0.0.1:1083` и `127.0.0.1:1084`;
+- общий `/proc/<pid>/fd` ownership scanner, fail closed при превышении 4096 entries либо недоступном evidence;
+- фактический набор 1–3 профилей из protected inbound config, только `127.0.0.1` на reserved ports 1082–1084; лишние reserved listeners отклоняются;
 - expected port не открыт на non-loopback address.
 
 Если process identity меняется во время verification, listener tables нельзя прочитать, fd ownership нельзя доказать, init directory unreadable/oversized или найден executable conflicting Xray init script, verification завершается failure.
+
+Общие scanner/parser подключены в core и copied subscription bundle; импорт CLI shim не нужен. См. [текущую архитектуру](overview.ru.md).
 
 ## Enable Contract
 

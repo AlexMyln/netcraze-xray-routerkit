@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Narrow live NDM CLI adapter for RouterKit per-device proxy policies.
 
-Supported contracts cover Netcraze Hopper SE NC-3812 on NetcrazeOS 5.1.5
-and 5.1.8. The 5.1.8 addition is based on read-only compatibility evidence,
-not full hardware write acceptance. Planning remains owned by
+Exact native syntax/transaction selectors name NC-3812 on 5.1.5 and 5.1.8.
+The latter has historical read-only reports, not current hardware acceptance.
+Selectors do not detect or authenticate a target firmware tuple. Planning remains owned by
 RouterKit's existing manifest/planner semantics; this module only bridges the
 validated local SOCKS endpoints to native Proxy/Policy objects and an optional
 explicit MAC assignment.
@@ -40,7 +40,7 @@ from routerkit_netcraze_plan import (
 LIVE_SCHEMA = "routerkit.netcraze.ndm-live.v1"
 SUPPORTED_CONTRACT = "nc3812-netcrazeos-5.1.5"
 # Keep the legacy default stable; newer firmware must be selected explicitly.
-# These are exact software contracts, not a firmware range or a hardware PASS.
+# These are syntax/transaction contracts, not firmware detection or hardware PASS.
 SUPPORTED_CONTRACTS = (SUPPORTED_CONTRACT, "nc3812-netcrazeos-5.1.8")
 MAX_NDM_OUTPUT_BYTES = 1024 * 1024
 NDM_TIMEOUT_SECONDS = 15.0

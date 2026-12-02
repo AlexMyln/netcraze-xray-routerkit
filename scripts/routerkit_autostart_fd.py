@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded /proc FD ownership scan used by the public autostart CLI.
+"""Bounded /proc FD ownership scan shared by all runtime verification callers.
 
 The first NC-3812 hardware run observed a healthy Xray process with roughly
 729 file descriptors.  The legacy verifier stopped after 256 entries and

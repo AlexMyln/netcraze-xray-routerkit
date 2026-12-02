@@ -2,7 +2,9 @@
 
 Дата проверки: **2026-08-23**. Машиночитаемый источник: [`hardware/routerkit-platform-compatibility.v1.json`](../../hardware/routerkit-platform-compatibility.v1.json).
 
-Более поздняя scoped-проверка: [NC-3812 на NetcrazeOS 5.1.8, 2026-10-17](nc3812-netcrazeos-5.1.8.ru.md). Поддержка в коде и native-чтение не меняют эту датированную static matrix и не подтверждают полный hardware canary.
+**Датированный статический снимок:** catalog counts, implementation milestones и `not_hardware_tested` ниже относятся к этому исследованию, а не к blanket support сейчас. Позднее ограниченное NC-3812 evidence перечислено в [текущей архитектуре](../architecture/overview.ru.md#доказательства-совместимости); оно не меняет этот manifest и не доказывает каждую новую прошивку.
+
+Позднейший датированный материал: [NC-3812, 5.1.8, 2026-10-17](nc3812-netcrazeos-5.1.8.ru.md). Native-чтение и syntax contract не меняют этот статический manifest или текущую firmware matrix.
 
 ## 1. Область и смысл совместимости
 

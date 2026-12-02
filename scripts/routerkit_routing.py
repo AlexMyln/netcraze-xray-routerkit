@@ -9,9 +9,9 @@ traffic.
 The persistent desired state lives at
 ``/opt/etc/routerkit/routing-overrides.json``.  ``apply`` updates the active
 Xray routing fragment transactionally and restarts only Xray.  ``reconcile``
-is the non-restarting install hook used after a normal RouterKit config copy so
-future setup/regeneration does not discard previously selected local routing
-overrides.
+is a non-restarting hook. Installation applies the same persisted-state
+semantics in its unpublished candidate so setup/regeneration preserves local
+routing overrides before validation and publication.
 """
 
 from __future__ import annotations
@@ -38,6 +38,9 @@ from routerkit_private_io import (
     write_private_bytes_atomic,
 )
 
+
+from routerkit_mutation import writer
+from routerkit_control import ControlError
 
 OVERRIDES_SCHEMA = "routerkit.routing-overrides.v1"
 SERVICE_SCHEMA = "routerkit.routing-service.v1"
@@ -677,7 +680,8 @@ def _stage_and_test(target_root: Path, routing_bytes: bytes) -> None:
 
 def _restart_and_verify(repo_root: Path, target_root: Path, ports: Sequence[int]) -> None:
     init = init_path(target_root)
-    completed = _run(["sh", str(init), "restart"], timeout=60.0)
+    from routerkit_control import raw_service_path
+    completed = _run(["sh", str(raw_service_path(target_root, init)), "restart"], timeout=60.0)
     if completed.returncode != 0:
         raise RoutingError("Xray restart failed after the routing change.")
     verifier = _run(
@@ -724,6 +728,7 @@ def _backup_for_apply(target_root: Path, routing_bytes: bytes, state_bytes: Opti
     return backup
 
 
+@writer("target_root")
 def apply_plan(
     repo_root: Path,
     target_root: Path,
@@ -784,23 +789,37 @@ def apply_plan(
         raise
 
 
-def reconcile_persisted_state(repo_root: Path, target_root: Path) -> bool:
+def _persisted_routing_bytes(repo_root: Path, target_root: Path, directory: Path) -> Optional[bytes]:
     persisted = load_overrides(state_path(target_root), missing_ok=True)
     if persisted is None:
-        return False
-    inbounds, outbounds, routing = load_active_documents(target_root)
+        return None
+    inbounds, outbounds, routing = (
+        _read_json_private(directory / name, description="Xray configuration")
+        for name in ("03_inbounds.json", "04_outbounds.json", "05_routing.json")
+    )
     inbound_tags = extract_routerkit_inbounds(inbounds)
     validate_direct_outbound(outbounds)
-    desired_domains = expand_direct_domains(repo_root, persisted)
     updated, changed = reconcile_routing_document(
-        routing,
-        inbound_tags,
-        current_domains=(),
-        desired_domains=desired_domains,
+        routing, inbound_tags, current_domains=(),
+        desired_domains=expand_direct_domains(repo_root, persisted),
     )
-    if not changed:
+    return _json_bytes(updated) if changed else None
+
+
+def reconcile_candidate_state(repo_root: Path, target_root: Path, candidate: Path) -> bool:
+    """Apply persisted overrides only inside an unpublished candidate directory."""
+    desired_bytes = _persisted_routing_bytes(repo_root, target_root, candidate)
+    if desired_bytes is None:
         return False
-    desired_bytes = _json_bytes(updated)
+    _safe_atomic_replace(candidate / "05_routing.json", desired_bytes)
+    return True
+
+
+@writer("target_root")
+def reconcile_persisted_state(repo_root: Path, target_root: Path) -> bool:
+    desired_bytes = _persisted_routing_bytes(repo_root, target_root, config_dir(target_root))
+    if desired_bytes is None:
+        return False
     _stage_and_test(target_root, desired_bytes)
     _safe_atomic_replace(config_dir(target_root) / "05_routing.json", desired_bytes)
     _xray_test(target_root, config_dir(target_root))
@@ -909,9 +928,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if backup is not None:
                 print("rollback backup: %s" % backup)
         return 0
-    except (RoutingError, PrivateFileError) as exc:
+    except (RoutingError, PrivateFileError, ControlError) as exc:
         print("routerkit-routing: %s" % exc, file=sys.stderr)
-        return exc.exit_code if isinstance(exc, RoutingError) else 1
+        return exc.exit_code if isinstance(exc, (RoutingError, ControlError)) else 1
 
 
 if __name__ == "__main__":

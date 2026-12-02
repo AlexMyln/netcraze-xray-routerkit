@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import urllib.parse
 import uuid
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -42,185 +43,81 @@ def fixture_nodes():
     return json.loads((FIXTURES / "nodes.json").read_text(encoding="utf-8"))["nodes"]
 
 
-def make_link(
-    component=None,
-    *,
-    label=None,
-    user_id=None,
-    security="reality",
-    network="tcp",
-    public_key=None,
-    short_id=None,
-    flow="xtls-rprx-vision",
-    port=None,
-):
+def make_json_node(component=None, *, label=None, user_id=None, security="reality",
+                   network="tcp", public_key=None, short_id=None, flow="xtls-rprx-vision", port=None):
+    from tests.json_sources import outbound
     component = component or fixture_nodes()[0]
-    scheme = "vl" + "ess"
-    user_id = user_id or str(uuid.uuid4())
-    public_key = public_key if public_key is not None else component["key_character"] * 43
-    short_id = short_id if short_id is not None else component["short_id_pair"]
-    port = component["port"] if port is None else port
-    label = component["label"] if label is None else label
-    params = [
-        f"security={security}",
-        f"type={network}",
-        "fp=chrome",
-        ("pb" + "k") + f"={public_key}",
-        ("si" + "d") + f"={short_id}",
-        f"sni={component['host']}",
-        f"flow={flow}",
-        "spx=%2F",
-    ]
-    return (
-        f"{scheme}://{user_id}@{component['host']}:{port}?"
-        + "&".join(params)
-        + "#"
-        + urllib.parse.quote(label, safe="")
-    )
+    value = outbound(tag=component["label"] if label is None else label,
+        host=component["host"], port=component["port"] if port is None else port,
+        user_id=user_id, security=security, network=network, flow=flow,
+        key_character=component["key_character"],
+        short_id=component["short_id_pair"] if short_id is None else short_id)
+    if public_key is not None:
+        value["streamSettings"]["realitySettings"]["publicKey"] = public_key
+    return json.dumps(value)
 
 
 class PayloadParsingTests(unittest.TestCase):
-    def test_raw_single_link(self):
-        link = make_link()
-        self.assertEqual(core.extract_vless_links(link), [link])
-        self.assertEqual(len(core.parse_compatible_nodes(link)), 1)
+    def test_json_outbound_and_config_array(self):
+        from tests.json_sources import subscription
+        payloads = [make_json_node(item) for item in fixture_nodes()]
+        self.assertEqual(len(core.parse_compatible_nodes(payloads[0])), 1)
+        self.assertEqual([n.name for n in core.parse_compatible_nodes(subscription(*payloads))],
+                         [item["label"] for item in fixture_nodes()])
 
-    def test_newline_separated_links_preserve_order(self):
-        links = [make_link(item) for item in fixture_nodes()[:2]]
-        nodes = core.parse_compatible_nodes("\n".join(links))
-        self.assertEqual([node.name for node in nodes], ["Example Alpha", "Example Beta"])
+    def test_legacy_inputs_are_rejected_without_extraction(self):
+        uri = "vl" + "ess://" + str(uuid.uuid4()) + "@node.example:443#marker"
+        for value in (uri, "node: " + uri, json.dumps({"url": uri}), json.dumps(uri),
+                      base64.b64encode(uri.encode()).decode(),
+                      base64.urlsafe_b64encode(make_json_node().encode()).decode(),
+                      make_json_node() + "\n" + make_json_node()):
+            with self.subTest(value_type=type(value).__name__), self.assertRaises(core.ProfileSourceError):
+                core.parse_compatible_nodes(value)
 
-    def test_base64_subscription_text(self):
-        link = make_link()
-        payload = base64.b64encode((link + "\n").encode()).decode()
-        self.assertEqual(core.extract_vless_links(payload), [link])
+    def test_invalid_payload_bounds_duplicates_numbers_and_depth(self):
+        deep = "[" * (core.MAX_JSON_DEPTH + 2) + "{}" + "]" * (core.MAX_JSON_DEPTH + 2)
+        for value in ("not JSON", "x" * (core.MAX_PAYLOAD_BYTES + 1), deep,
+                      '{"outbounds":[],"outbounds":[]}', '{"outbounds":NaN}', "null", "[]"):
+            with self.subTest(value_length=len(value)), self.assertRaises(core.ProfileSourceError):
+                core.parse_compatible_nodes(value)
+        with mock.patch.object(core, "MAX_NODES", 1), self.assertRaises(core.PayloadValidationError):
+            core.parse_compatible_nodes(json.dumps([json.loads(make_json_node(i)) for i in fixture_nodes()]))
 
-    def test_nested_json(self):
-        link = make_link()
-        payload = json.dumps({"outer": [{"inner": link}]})
-        self.assertEqual(core.extract_vless_links(payload), [link])
+    def test_reality_and_endpoint_validation(self):
+        for kwargs in ({"public_key": ""}, {"short_id": "xyz"}, {"port": 70000},
+                       {"port": True}, {"user_id": "invalid"}, {"network": "grpc"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(core.NodeValidationError):
+                core.parse_compatible_nodes(make_json_node(**kwargs))
 
-    def test_base64_json(self):
-        link = make_link()
-        encoded = base64.b64encode(json.dumps({"node": link}).encode()).decode()
-        self.assertEqual(core.extract_vless_links(encoded), [link])
+    def test_duplicate_identity_and_semantic_duplicate_fail_closed(self):
+        from tests.json_sources import subscription
+        first = make_json_node()
+        duplicate = json.loads(first)
+        for tag in (duplicate["tag"], "Different"):
+            duplicate["tag"] = tag
+            with self.assertRaises(core.SelectionError):
+                core.parse_compatible_nodes(subscription(first, duplicate))
 
-    def test_malformed_payload_is_rejected_generically(self):
-        with self.assertRaises(core.PayloadValidationError) as caught:
-            core.parse_compatible_nodes("not a profile payload")
-        self.assertNotIn("not a profile", str(caught.exception))
-
-    def test_oversized_payload(self):
-        with self.assertRaises(core.PayloadValidationError):
-            core.extract_vless_links("x" * 65, max_payload_bytes=64)
-
-    def test_excessive_json_nesting(self):
-        value = make_link()
-        for _ in range(core.MAX_JSON_DEPTH + 2):
-            value = [value]
-        with self.assertRaises(core.PayloadValidationError):
-            core.extract_vless_links(json.dumps(value))
-
-    def test_candidate_count_limit(self):
-        links = [make_link(item) for item in fixture_nodes()]
-        with mock.patch.object(core, "MAX_CANDIDATE_LINKS", 2):
-            with self.assertRaises(core.PayloadValidationError):
-                core.extract_vless_links("\n".join(links))
-
-    def test_incompatible_security(self):
-        with self.assertRaises(core.NodeValidationError):
-            core.parse_vless(make_link(security="tls"))
-
-    def test_incompatible_network(self):
-        with self.assertRaises(core.NodeValidationError):
-            core.parse_vless(make_link(network="grpc"))
-
-    def test_raw_network_alias_normalizes_to_tcp(self):
-        self.assertEqual(core.parse_vless(make_link(network="raw")).network, "tcp")
-
-    def test_missing_public_key(self):
-        with self.assertRaises(core.NodeValidationError):
-            core.parse_vless(make_link(public_key=""))
-
-    def test_invalid_port(self):
-        with self.assertRaises(core.NodeValidationError):
-            core.parse_vless(make_link(port=70000))
-
-    def test_malformed_identifier(self):
-        with self.assertRaises(core.NodeValidationError):
-            core.parse_vless(make_link(user_id="not-an-identifier"))
-
-    def test_password_in_user_information_is_rejected(self):
-        link = make_link()
-        identifier, rest = link.split("@", 1)
-        with self.assertRaises(core.NodeValidationError):
-            core.parse_vless(identifier + ":password@" + rest)
-
-    def test_invalid_short_id(self):
-        with self.assertRaises(core.NodeValidationError):
-            core.parse_vless(make_link(short_id="xyz"))
-
-    def test_exact_deduplication(self):
-        link = make_link()
-        self.assertEqual(core.extract_vless_links(link + "\n" + link), [link])
-
-    def test_semantic_deduplication_preserves_first_label(self):
-        identifier = str(uuid.uuid4())
-        first = make_link(user_id=identifier, label="First")
-        second = make_link(user_id=identifier, label="Second")
-        nodes = core.parse_compatible_nodes(first + "\n" + second)
-        self.assertEqual(len(nodes), 1)
-        self.assertEqual(nodes[0].name, "First")
+    def test_raw_alias_is_preserved_and_reported_as_tcp(self):
+        node = core.parse_compatible_nodes(make_json_node(network="raw"))[0]
+        self.assertEqual(node.network, "tcp")
+        self.assertEqual(node.outbound["streamSettings"]["network"], "raw")
 
 
 class SecretSafeSummaryTests(unittest.TestCase):
-    def node(self, label):
-        return core.parse_vless(make_link(label=label))
-
-    def test_normal_label(self):
-        self.assertEqual(core.safe_node_summary(self.node("Example Region"), 1)["label"], "Example Region")
-
-    def test_empty_label_uses_fallback(self):
-        self.assertEqual(core.safe_node_summary(self.node(""), 2)["label"], "Node 2")
-
-    def test_control_characters_are_stripped(self):
-        label = "Region" + chr(7) + " Name"
-        self.assertEqual(core.safe_node_summary(self.node(label), 1)["label"], "Region Name")
-
-    def test_ansi_escape_is_stripped(self):
-        label = chr(27) + "[31mRegion" + chr(27) + "[0m"
-        self.assertEqual(core.safe_node_summary(self.node(label), 1)["label"], "Region")
-
-    def test_uri_like_label_uses_fallback(self):
-        self.assertEqual(core.safe_node_summary(self.node("see https://example.invalid"), 1)["label"], "Node 1")
-
-    def test_uuid_like_label_uses_fallback(self):
-        self.assertEqual(core.safe_node_summary(self.node(str(uuid.uuid4())), 1)["label"], "Node 1")
-
-    def test_long_token_label_uses_fallback(self):
-        self.assertEqual(core.safe_node_summary(self.node("Z" * 40), 1)["label"], "Node 1")
-
-    def test_credential_like_label_uses_fallback(self):
-        self.assertEqual(core.safe_node_summary(self.node("user@example.invalid"), 1)["label"], "Node 1")
-
-    def test_synthetic_marker_absent_from_text_and_json(self):
-        marker = "DO_NOT_" + "LEAK_SECRET_VALUE"
-        node = self.node(marker)
-        summary = core.safe_node_summary(node, 1)
-        text = f"{summary} {json.dumps(summary)}"
-        self.assertNotIn(marker, text)
-
-    def test_repr_hides_secret_fields(self):
-        marker = "DO_NOT_" + "LEAK_SECRET_VALUE"
-        node = self.node(marker)
-        rendered = repr(node)
-        for value in (node.raw_link, node.uuid, node.host, node.sni, node.pbk, node.sid, node.spx, marker):
-            self.assertNotIn(value, rendered)
+    def test_summary_and_repr_never_expose_source_labels_or_credentials(self):
+        for label in ("Example Region", "Z" * 40, "user@example.invalid", "DO_NOT_LEAK_LABEL"):
+            node = core.parse_compatible_nodes(make_json_node(label=label))[0]
+            summary = core.safe_node_summary(node, 2)
+            self.assertEqual(summary["label"], "Node 2")
+            rendered = str(summary) + repr(node) + repr(core.select_nodes([node], 1))
+            self.assertNotIn(label, rendered)
+            self.assertNotIn(node.canonical_identity, rendered)
 
 
 class SelectionAndOutputTests(unittest.TestCase):
     def setUp(self):
-        self.nodes = [core.parse_vless(make_link(item)) for item in fixture_nodes()]
+        self.nodes = [core.parse_compatible_nodes(make_json_node(item))[0] for item in fixture_nodes()]
         self.document = core.build_profiles_document(core.select_nodes(self.nodes, 1))
 
     def test_primary_only(self):
@@ -255,7 +152,8 @@ class SelectionAndOutputTests(unittest.TestCase):
         profiles = document["profiles"]
         self.assertEqual([item["name"] for item in profiles], ["primary", "fallback-1", "fallback-2"])
         self.assertEqual([item["port"] for item in profiles], [1082, 1083, 1084])
-        self.assertTrue(all(item["select"]["index"] == 0 for item in profiles))
+        self.assertEqual(document["schema"], core.PROFILES_SCHEMA)
+        self.assertTrue(all("outbound" in item and "vless" not in item for item in profiles))
 
     def test_existing_regular_destination_requires_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -365,14 +263,14 @@ class CliSafetyTests(unittest.TestCase):
         return code, stdout.getvalue(), stderr.getvalue()
 
     def test_hidden_input_does_not_echo_payload(self):
-        link = make_link(label="Hidden Example")
+        link = make_json_node(label="Hidden Example")
         with mock.patch.object(cli.getpass, "getpass", return_value=link):
             code, stdout, stderr = self.run_cli(["--list"])
         self.assertEqual(code, 0)
         self.assertNotIn(link, stdout + stderr)
 
     def test_environment_source_is_secret_safe(self):
-        link = make_link(label="Environment Example")
+        link = make_json_node(label="Environment Example")
         with mock.patch.dict(os.environ, {"ROUTERKIT_TEST_SOURCE": link}):
             code, stdout, stderr = self.run_cli(["--source-env", "ROUTERKIT_TEST_SOURCE", "--list"])
         self.assertEqual(code, 0)
@@ -387,7 +285,7 @@ class CliSafetyTests(unittest.TestCase):
     def test_internal_environment_consumption_precedes_acquisition_and_preserves_others(self):
         name = "ROUTERKIT_CONSUMED_SOURCE"
         other = "ROUTERKIT_UNRELATED_SETTING"
-        link = make_link(label="Consumed Offline")
+        link = make_json_node(label="Consumed Offline")
 
         def acquire(payload):
             self.assertEqual(payload, link)
@@ -409,7 +307,7 @@ class CliSafetyTests(unittest.TestCase):
     def test_consumed_https_environment_is_absent_at_resolver_boundary(self):
         name = "ROUTERKIT_HTTPS_SOURCE"
         source = "https://source.example/path?token=DO_NOT_LEAK_CONSUMED"
-        link = make_link(label="Resolved Consumed")
+        link = make_json_node(label="Resolved Consumed")
         resolved = network.ResolvedPayload(link, len(link.encode()), 0, "text/plain")
 
         def resolve(value):
@@ -440,7 +338,7 @@ class CliSafetyTests(unittest.TestCase):
         self.assertIn("not set", stderr)
 
     def test_file_source_list_and_dry_run_create_no_output(self):
-        link = make_link()
+        link = make_json_node()
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.txt"
             output = Path(directory) / "profiles.json"
@@ -477,7 +375,7 @@ class CliSafetyTests(unittest.TestCase):
 
     def test_https_source_payload_reaches_offline_parser_without_echo(self):
         source = "https://source.example/path?token=DO_NOT_LEAK_SOURCE"
-        link = make_link(label="HTTPS Example")
+        link = make_json_node(label="HTTPS Example")
         resolved = network.ResolvedPayload(link, len(link.encode()), 0, "text/plain")
         with mock.patch.object(cli.getpass, "getpass", return_value=source):
             with mock.patch.object(cli, "resolve_https_source", return_value=resolved) as resolver:
@@ -490,7 +388,7 @@ class CliSafetyTests(unittest.TestCase):
     def test_https_outer_whitespace_is_normalized_for_hidden_and_environment_input(self):
         source = "https://source.example/sub?token=synthetic"
         surrounded = " \t" + source + "\r\n"
-        link = make_link(label="Normalized HTTPS")
+        link = make_json_node(label="Normalized HTTPS")
         resolved = network.ResolvedPayload(link, len(link.encode()), 0)
         cases = (
             ([], mock.patch.object(cli.getpass, "getpass", return_value=surrounded)),
@@ -510,7 +408,7 @@ class CliSafetyTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "POSIX permission semantics required")
     def test_https_source_file_lf_and_crlf_are_normalized(self):
         source_value = "https://source.example/sub?token=synthetic"
-        link = make_link(label="File HTTPS")
+        link = make_json_node(label="File HTTPS")
         resolved = network.ResolvedPayload(link, len(link.encode()), 0)
         for ending in ("\n", "\r\n"):
             with self.subTest(ending=repr(ending)), tempfile.TemporaryDirectory() as directory:
@@ -537,24 +435,24 @@ class CliSafetyTests(unittest.TestCase):
                 self.assertNotIn(value, stdout + stderr)
 
     def test_raw_payload_is_not_rewritten_by_https_normalization(self):
-        link = make_link()
+        link = make_json_node()
         payload = "  " + link + "  \n"
         self.assertIs(cli.acquire_source_payload(payload), payload)
 
-    def test_https_base64_subscription_reaches_offline_parser(self):
-        link = make_link(label="Base64 HTTPS")
+    def test_https_base64_subscription_is_rejected(self):
+        link = make_json_node(label="Base64 HTTPS")
         payload = base64.b64encode(link.encode()).decode()
         resolved = network.ResolvedPayload(payload, len(payload), 0)
         with mock.patch.object(cli.getpass, "getpass", return_value="https://source.example/sub"):
             with mock.patch.object(cli, "resolve_https_source", return_value=resolved):
                 code, stdout, stderr = self.run_cli(["--list"])
-        self.assertEqual(code, 0)
-        self.assertIn("Compatible nodes:", stdout)
-        self.assertEqual(stderr, "")
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout, "")
+        self.assertIn("Expected Xray JSON", stderr)
 
     def test_redirected_https_json_subscription_reaches_offline_parser(self):
-        link = make_link(label="Redirect JSON")
-        payload = json.dumps({"profiles": [{"url": link}]})
+        link = make_json_node(label="Redirect JSON")
+        payload = json.dumps({"outbounds": [json.loads(link)]})
         resolved = network.ResolvedPayload(payload, len(payload.encode()), 1, "application/json")
         with mock.patch.object(cli.getpass, "getpass", return_value="https://short.example/s"):
             with mock.patch.object(cli, "resolve_https_source", return_value=resolved):
@@ -565,7 +463,7 @@ class CliSafetyTests(unittest.TestCase):
         self.assertNotIn(link, stdout + stderr)
 
     def test_https_dry_run_reads_but_writes_nothing(self):
-        link = make_link()
+        link = make_json_node()
         resolved = network.ResolvedPayload(link, len(link.encode()), 0)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "profiles.json"
@@ -582,7 +480,7 @@ class CliSafetyTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "POSIX permission semantics required")
     def test_https_selection_writes_owner_only_output(self):
-        link = make_link()
+        link = make_json_node()
         resolved = network.ResolvedPayload(link, len(link.encode()), 0)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "profiles.json"
@@ -617,17 +515,16 @@ class CliSafetyTests(unittest.TestCase):
         self.assertNotIn(cli.UNSUPPORTED_URL_MESSAGE, stderr)
         self.assertNotIn(value, stdout + stderr)
 
-    def test_mixed_case_raw_vless_with_whitespace_is_accepted(self):
-        link = make_link()
-        payload = "  VlEsS" + link[5:] + "  \n"
+    def test_raw_uri_is_rejected_by_acquisition_without_echo(self):
+        payload = "  VlEsS://synthetic-input  \n"
         with mock.patch.object(cli.getpass, "getpass", return_value=payload):
             code, stdout, stderr = self.run_cli(["--list"])
-        self.assertEqual(code, 0)
-        self.assertNotIn(payload, stdout + stderr)
+        self.assertEqual(code, 2)
+        self.assertNotIn(payload.strip(), stdout + stderr)
 
     @unittest.skipUnless(os.name == "posix", "POSIX permission semantics required")
     def test_owner_only_source_modes_are_accepted(self):
-        link = make_link()
+        link = make_json_node()
         for mode in (0o400, 0o600):
             with self.subTest(mode=oct(mode)), tempfile.TemporaryDirectory() as directory:
                 source = Path(directory) / "source.txt"
@@ -699,7 +596,7 @@ class CliSafetyTests(unittest.TestCase):
                 self.assertFalse(output.exists())
 
     def test_source_descriptor_is_closed_on_success_and_read_failure(self):
-        link = make_link()
+        link = make_json_node()
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.txt"
             source.write_text(link, encoding="utf-8")
@@ -719,7 +616,7 @@ class CliSafetyTests(unittest.TestCase):
 
     def test_json_listing_does_not_expose_marker(self):
         marker = "DO_NOT_" + "LEAK_SECRET_VALUE"
-        link = make_link(label=marker)
+        link = make_json_node(label=marker)
         with mock.patch.object(cli.getpass, "getpass", return_value=link):
             code, stdout, stderr = self.run_cli(["--list", "--json"])
         self.assertEqual(code, 0)
@@ -745,7 +642,7 @@ class CliSafetyTests(unittest.TestCase):
         hidden.assert_not_called()
 
     def test_cancellation_writes_nothing(self):
-        link = make_link()
+        link = make_json_node()
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "profiles.json"
             with mock.patch.object(cli.getpass, "getpass", return_value=link):
@@ -767,7 +664,7 @@ class CliSafetyTests(unittest.TestCase):
             self.assertNotIn(source, stdout + stderr)
 
     def test_write_and_force_rules(self):
-        link = make_link()
+        link = make_json_node()
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "profiles.json"
             with mock.patch.object(cli.getpass, "getpass", return_value=link):

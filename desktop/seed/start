@@ -1,0 +1,15 @@
+#!/bin/sh
+# OPKG prefixes this interpreter with /opt. The hook must not hold its queue.
+unset LD_PRELOAD LD_LIBRARY_PATH LD_BIND_NOW
+PATH=/opt/bin:/opt/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 077
+case "${1-}" in
+    start)
+        if [ -f /opt/etc/routerkit-seed/service/config.json ]; then
+            exec /opt/bin/busybox start-stop-daemon -S -b -m -p /opt/etc/routerkit-seed/service.pid -x /opt/bin/python3 -- -I -B /opt/lib/routerkit-seed/runtime/scripts/routerkit_seed_service.py
+        fi
+        exec /opt/bin/busybox start-stop-daemon -S -b -m -p /opt/etc/routerkit-seed/install.pid -x /opt/bin/busybox -- sh /opt/etc/routerkit-seed/install.sh ;;
+    stop) exit 0 ;;
+    *) exit 1 ;;
+esac

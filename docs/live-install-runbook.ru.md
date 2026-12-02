@@ -1,5 +1,8 @@
 # RouterKit: боевой runbook установки
 
+[English](live-install-runbook.md) · [Текущая архитектура](architecture/overview.ru.md)
+
+
 Этот документ — **короткий production-путь** для оператора или AI/automation-агента, который устанавливает RouterKit на поддерживаемый роутер семейства Netcraze/Keenetic.
 
 Сначала прочитайте и соблюдайте корневой [`AGENTS.md`](../AGENTS.md). Он является нормативным контрактом поведения агента. Этот runbook превращает его правила в последовательность установки.
@@ -168,6 +171,10 @@ operation не нужен Entware SSH. Browser/Web UI не является fall
 существующим local-routing module. Ни один RU service pack автоматически не
 выбирается.
 
+Install проверяет полный candidate и persistent direct overrides до публикации, запускает/перезапускает и проверяет настроенный runtime, затем выполняет healthcheck до autostart. Поздняя ошибка healthcheck не отменяет завершённый install автоматически. См. [восстановление](restore.ru.md).
+
+Enrollment/расписание регулярной подписки — отдельная явная [subscription operation](subscription-refresh.ru.md); ни `setup`, ни `live-install` не выполняют её автоматически. Когда refresh входит в цель, включите этот target-side opt-in и его приёмку в scope/report. Existing-runtime adoption не получает source и не разрешает несвязанную subscription mutation.
+
 ## 3. Один ограниченный preflight
 
 До destructive/mutable действий нужно установить только факты, необходимые для безопасного выполнения:
@@ -239,7 +246,7 @@ python3 scripts/routerkit.py bootstrap --apply --yes
 
 Raw subscription/VLESS secret никогда не должен попадать в argv, отчёт, Git или обычный chat log.
 
-HTTPS shortlink — допустимый источник. Если shortlink возвращает HTML landing page вместо raw/Base64 VLESS, не заставляйте оператора вручную собирать прямой `vless://`. Используйте штатное защищённое действие subscription/browser flow для получения реального source и снова передайте его в защищённый RouterKit resolver.
+HTTPS shortlink — допустимый источник. Если shortlink возвращает HTML landing page вместо JSON, получите JSON subscription провайдера; не собирайте `vless://` вручную. Используйте штатное защищённое действие subscription/browser flow для получения реального source и снова передайте его в защищённый RouterKit resolver.
 
 HTTPS/TLS/SSRF protections при этом не отключаются.
 
@@ -418,7 +425,7 @@ Live-установка 2026-09-09 подтвердила рабочий пут�
 - `aarch64`;
 - внешний EXT4 USB -> `/opt`;
 - Entware/OPKG;
-- pinned Xray 26.3.27 с SHA-256 verification;
+- исторический pinned Xray 26.3.27 с SHA-256 verification;
 - RouterKit setup и healthcheck;
 - восстановление autostart после controlled reboot;
 - три loopback SOCKS listener;
@@ -426,7 +433,7 @@ Live-установка 2026-09-09 подтвердила рабочий пут�
 - selected-client routing через профиль RouterKit;
 - штатный PPPoE/LAN/Wi-Fi/RMM остались рабочими.
 
-Для того же model/firmware contract считайте эти факты установленным evidence, пока новая live-информация им не противоречит.
+Это датированное историческое evidence. Оно не подтверждает current JSON importer, Xray pin, package updater или панель. Перед заявлением поддержки новой runtime/model/build используйте [актуальную firmware matrix с точными operation gates](hardware/firmware-compatibility.ru.md). Нельзя подставлять новой firmware старый native contract ради разрешения записи.
 
 ## 13. После окна обслуживания
 

@@ -4,6 +4,8 @@ This is a **sanitized engineering postmortem** of the first full RouterKit insta
 
 No customer secrets, subscription material, MAC-address inventory, startup configuration, or private hostnames are included.
 
+**Historical record:** outcomes and issue states below are those of the dated event. The shared high-FD scanner integration was fixed later; see [current architecture and evidence boundaries](../architecture/overview.md). This record is not new acceptance of the current checkout.
+
 ## 1. Outcome
 
 Service outcome:

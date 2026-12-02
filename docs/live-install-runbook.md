@@ -1,5 +1,8 @@
 # RouterKit live installation runbook
 
+[Русский](live-install-runbook.ru.md) · [Current architecture](architecture/overview.md)
+
+
 This runbook is the **short production path** for an operator or AI/automation agent installing RouterKit on a supported Netcraze/Keenetic-style router.
 
 Read and obey the repository-root [`AGENTS.md`](../AGENTS.md) first. That file is normative for agent behavior. This runbook turns those rules into an installation sequence.
@@ -167,6 +170,10 @@ In `local-router`, the install stage still delegates to `install-xray-direct.sh`
 existing `/opt/etc/routerkit/routing-overrides.json` is reconciled by the
 existing local-routing module. No RU service pack is automatically selected.
 
+Installation validates the complete candidate and persisted direct overrides before publication, starts/restarts and verifies the configured runtime, then healthchecks before autostart. A completed install is not automatically undone by later healthcheck failure. See [recovery](restore.md).
+
+Recurring subscription enrollment/scheduling is a separate explicit [subscription operation](subscription-refresh.md); neither `setup` nor `live-install` automatically performs it. When recurring refresh is part of the declared goal, include that target-side opt-in and its acceptance in the scope/report. Existing-runtime adoption does not acquire a source or authorize unrelated subscription mutation.
+
 ## 3. One bounded preflight
 
 Before destructive or mutable work, establish only what is needed to execute safely:
@@ -238,7 +245,7 @@ Use only protected input paths:
 
 Never put a raw subscription/VLESS secret in argv, reports, Git, or chat logs.
 
-HTTPS shortlinks are supported inputs. If a shortlink resolves to an HTML landing page rather than raw/Base64 VLESS, do not force the operator to reconstruct a direct VLESS URI. Use the normal protected subscription action/browser flow to obtain the actual subscription source, then feed it back into RouterKit's protected resolver.
+HTTPS shortlinks are supported inputs. If a shortlink resolves to an HTML landing page rather than JSON, obtain the provider’s JSON subscription; do not reconstruct a VLESS URI. Use the normal protected subscription action/browser flow to obtain the actual subscription source, then feed it back into RouterKit's protected resolver.
 
 Preserve HTTPS/TLS/SSRF controls throughout.
 
@@ -417,7 +424,7 @@ Live evidence from 2026-09-09 established the following working path on **Netcra
 - `aarch64`;
 - external EXT4 USB mounted at `/opt`;
 - Entware/OPKG;
-- pinned Xray 26.3.27 with SHA-256 verification;
+- historical pinned Xray 26.3.27 with SHA-256 verification;
 - RouterKit setup and healthcheck;
 - autostart recovery after a controlled router reboot;
 - three loopback SOCKS listeners;
@@ -425,7 +432,7 @@ Live evidence from 2026-09-09 established the following working path on **Netcra
 - selected-client routing through a RouterKit profile;
 - ordinary PPPoE/LAN/Wi-Fi/RMM remaining healthy.
 
-Treat that contract as established evidence for the same model/firmware path unless new live evidence contradicts it.
+Treat that dated path as historical evidence. It does not validate the current JSON importer, Xray pin, package updater or panel. Use the [current firmware matrix and exact operation gates](hardware/firmware-compatibility.md) before claiming support for a new runtime/model/build. Do not relabel a new firmware as the old native contract to enable writes.
 
 ## 13. After the maintenance window
 
@@ -440,7 +447,7 @@ After the service goal is complete:
 
 ## Hopper SE on NetcrazeOS 5.1.8
 
-Software support also accepts the exact `nc3812-netcrazeos-5.1.8` contract.
+The native syntax/transaction allowlist also accepts the exact `nc3812-netcrazeos-5.1.8` contract.
 For that firmware, pass `--hardware-contract nc3812-netcrazeos-5.1.8` to
 `live-install`, or `--contract nc3812-netcrazeos-5.1.8` to the standalone
 native/external tools. The 5.1.5 examples/default remain valid for 5.1.5 only;

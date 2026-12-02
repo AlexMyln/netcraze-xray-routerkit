@@ -29,6 +29,10 @@ from types import FrameType
 from typing import BinaryIO, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 
+from routerkit_autostart_fd import socket_inodes_for_pid as _socket_inodes_for_pid
+from routerkit_runtime_config import RuntimeConfigError, configured_ports
+
+
 EXPECTED_PORTS = (1082, 1083, 1084)
 EXPECTED_HOST = "127.0.0.1"
 DEFAULT_TARGET_ROOT = "/opt"
@@ -233,8 +237,13 @@ def reviewed_template_hash() -> str:
 
 def installed_template_matches(path: Path) -> bool:
     try:
-        return _sha256(_read_file_no_symlink(path)) == reviewed_template_hash()
-    except (OSError, AutostartError):
+        data = _read_file_no_symlink(path)
+        from routerkit_control import S23, active
+        if data == S23:
+            active(path.parents[2])
+            return True
+        return _sha256(data) == reviewed_template_hash()
+    except Exception:
         return False
 
 
@@ -500,28 +509,17 @@ def _parse_proc_net(path: Path, *, ipv6: bool) -> Optional[List[Tuple[str, int, 
     return rows
 
 
-def _socket_inodes_for_pid(proc_root: Path, pid: int) -> Optional[Set[str]]:
-    fd_dir = _proc_path(proc_root, pid, "fd")
-    inodes: Set[str] = set()
-    try:
-        scanner = os.scandir(str(fd_dir))
-    except OSError:
-        return None
-    with scanner:
-        for index, entry in enumerate(scanner, start=1):
-            if index > 256:
-                return None
-            try:
-                target = os.readlink(entry.path)
-            except OSError:
-                return None
-            if target.startswith("socket:[") and target.endswith("]"):
-                inodes.add(target[len("socket:[") : -1])
-    return inodes
 
-
-def verify_runtime(paths: AutostartPaths, *, proc_root: Path = Path("/proc")) -> RuntimeVerification:
+def verify_runtime(
+    paths: AutostartPaths, *, proc_root: Path = Path("/proc"),
+    expected_ports: Optional[Sequence[int]] = None,
+) -> RuntimeVerification:
     messages: List[str] = []
+    if expected_ports is None:
+        try:
+            expected_ports = configured_ports(paths.conf_dir)
+        except RuntimeConfigError as exc:
+            return RuntimeVerification(False, messages=[str(exc)])
     try:
         pid = _read_pid(paths)
     except (AutostartError, OSError, UnicodeError) as exc:
@@ -544,8 +542,11 @@ def verify_runtime(paths: AutostartPaths, *, proc_root: Path = Path("/proc")) ->
         rows: List[Tuple[str, int, str, str]] = []
     else:
         rows = rows4 + rows6
+    for port in set(EXPECTED_PORTS) - set(expected_ports):
+        if any(row[1] == port for row in rows):
+            messages.append(f"Unexpected listener on reserved RouterKit port {port}.")
     listeners: Dict[int, str] = {}
-    for port in EXPECTED_PORTS:
+    for port in expected_ports:
         port_rows = [row for row in rows if row[1] == port]
         if not port_rows:
             messages.append(f"Missing listener on {EXPECTED_HOST}:{port}.")
@@ -876,10 +877,12 @@ def _run_init(
     signals: Optional[TransactionSignals] = None,
     emit_output: bool = True,
 ) -> None:
+    from routerkit_control import raw_service_path
+    launcher = raw_service_path(paths.target_root, paths.s23)
     preexec_fn = signals.child_preexec_fn() if signals is not None else None
     try:
         child = subprocess.Popen(
-            ["sh", str(paths.s23), action],
+            ["sh", str(launcher), action],
             stdout=None if emit_output else subprocess.PIPE,
             stderr=None if emit_output else subprocess.PIPE,
             start_new_session=os.name == "posix",
@@ -938,7 +941,7 @@ def _remove_runtime_if_started(
     return not after.ok
 
 
-def enable_autostart(
+def _enable_autostart_locked(
     paths: AutostartPaths,
     *,
     proc_root: Path = Path("/proc"),
@@ -1031,7 +1034,7 @@ def enable_autostart(
     return completed_result
 
 
-def disable_autostart(paths: AutostartPaths) -> TransactionResult:
+def _disable_autostart_locked(paths: AutostartPaths) -> TransactionResult:
     if str(paths.target_root) != DEFAULT_TARGET_ROOT:
         raise AutostartError("autostart apply supports only literal /opt.", USAGE_ERROR)
     result = TransactionResult(action="disable")
@@ -1066,6 +1069,22 @@ def disable_autostart(paths: AutostartPaths) -> TransactionResult:
     result.noop = not result.changed_s23_mode and not result.disabled_s24
     result.message = "Autostart disabled. Runtime may continue until manually stopped or rebooted."
     return result
+
+
+def enable_autostart(paths, **kwargs):
+    from routerkit_control import mutation
+    from routerkit_mutation import require_source_consistent
+    with mutation(paths.target_root):
+        require_source_consistent(paths.target_root)
+        return _enable_autostart_locked(paths, **kwargs)
+
+
+def disable_autostart(paths):
+    from routerkit_control import mutation
+    from routerkit_mutation import require_source_consistent
+    with mutation(paths.target_root):
+        require_source_consistent(paths.target_root)
+        return _disable_autostart_locked(paths)
 
 
 def _remove_receipt(paths: AutostartPaths) -> None:
@@ -1132,6 +1151,7 @@ def main(argv: Optional[Sequence[str]] = None, *, input_fn=input) -> int:
     except AutostartError as exc:
         print(f"routerkit autostart: {exc}", file=sys.stderr)
         return exc.exit_code
+    from routerkit_control import ControlError
     paths = AutostartPaths(Path(args.target_root))
     proc_root = Path("/proc")
 
@@ -1147,7 +1167,7 @@ def main(argv: Optional[Sequence[str]] = None, *, input_fn=input) -> int:
             return 1
         try:
             result = enable_autostart(paths, proc_root=proc_root, emit_init_output=not args.json)
-        except AutostartError as exc:
+        except (AutostartError, ControlError) as exc:
             print(f"routerkit autostart: {exc}", file=sys.stderr)
             print("Safe disable command: routerkit autostart --disable --apply --yes", file=sys.stderr)
             return exc.exit_code
@@ -1166,7 +1186,7 @@ def main(argv: Optional[Sequence[str]] = None, *, input_fn=input) -> int:
             return 1
         try:
             result = disable_autostart(paths)
-        except AutostartError as exc:
+        except (AutostartError, ControlError) as exc:
             print(f"routerkit autostart: {exc}", file=sys.stderr)
             return exc.exit_code
         if args.json:

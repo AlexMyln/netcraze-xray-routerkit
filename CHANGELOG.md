@@ -4,6 +4,51 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Entware VPN/update panel (source readiness, 2026-12-01)
+
+- Add light/dark theme switching with a soft slate palette and a remembered
+  browser preference, available both before and after login.
+- Add a light Russian-first VPN/Updates UI with local assets, HTTPS, separate
+  authentication, strict request protection and detached persistent jobs.
+- Share CLI actions with profile/source selection, subscription scheduling,
+  routing exceptions, exact selected native-device transactions and the signed
+  RouterKit/Xray updater. Preserve slots, sources, overrides and disabled modes.
+- Keep frozen control ABI 1 unchanged; guard stable panel bootstrap compatibility
+  across package update/rollback and restart the web daemon on generation change.
+- Document client certificate trust/native remote-access handoffs and private
+  recovery boundaries. Synthetic tests/browser QA do not add router acceptance,
+  a firmware matrix, production authority or a channel.
+
+### Package update backend
+- Add secret-safe check/plan/apply/status/rollback and one-time accepted-runtime adoption, with authenticated Ed25519 release metadata and a deterministic unsigned package builder.
+- Keep frozen recovery ABI separate from immutable runtime generations; journal and restore the complete accepted tuple before importing active code or normal boot startup.
+- Share writer exclusion across install/bootstrap/routing/autostart/subscription; prove old epoch exit before executable replacement and new epoch/listeners/direct/all-profile HTTPS before commit.
+- Preserve JSON slots/config fragments/direct/source bindings and accepted init/cron modes; bound retained generations, refuse drift and retain UNPROVEN checkpoints. No production authority/channel/package publication or new hardware acceptance.
+
+### JSON input and Xray pin
+- Pin official stable Xray v26.11.9 for Linux arm64 with independently verified archive SHA-256; preserve existing bootstrap integrity and binary rollback gates.
+- Replace URI/text/Base64 input and the legacy wizard with bounded JSON-only VLESS outbound/config subscriptions, accepting vnext and flat settings together. Preserve supported TCP/raw, TLS/Reality and XHTTP objects; reject unsupported dependencies and ambiguous identities.
+- Add read-only `migrate-profiles` export of installed JSON, preserving local profile names/slot order/ports. Config installation and copied-worker enrollment/refresh remain separate operations.
+- Use exact JSON identities for recurring bindings; normalize vnext/flat only for enrollment comparison. Old HTTPS VLESS bodies fail before apply. Document RU/EN migration and no new router/hardware acceptance.
+
+### Documentation
+- Synchronized RU/EN entry points, installation, subscription, maintenance, recovery and troubleshooting with current runtime behavior.
+- Documented separate rollback boundaries, actual profile/FD verification, target execution versus native transport, and copied-worker lifecycle.
+- Added a documentation index and current architecture; separated the planned updater/panel/NetcrazeOS matrix from implemented capabilities and dated hardware evidence.
+
+### Installation and runtime fixes
+- Shared the bounded high-FD socket scanner across core, standalone subscription worker and copied bundle; retained the fail-closed 4096-entry bound.
+- Healthcheck discovers the actual one-to-three-profile set and fails on process/listener ownership or required HTTPS errors without printing helper output.
+- Stage the complete config directory and persisted routing before validation/publication; restore configs/init state on apply errors, manually start and verify runtime before healthcheck, and keep autostart gated on healthcheck. New backup checkpoints/archives are private.
+
+### Subscription refresh
+- Added `routerkit subscription configure|run|enable|disable|status`: protected HTTPS source retention, exact node-name bindings and an on-router Entware cron job every two hours.
+- Refresh changes only the existing VLESS outbound fragment after staged Xray validation; loopback listeners, split routing and native client policies are preserved. Post-restart process/listener and HTTPS checks gate acceptance, with a bounded write-ahead rollback journal for interruption recovery.
+- Enrollment can adopt a subscription after a server-port-only change. Reordered nodes retain their slots; missing/ambiguous names fail closed. An unchanged configuration is checked without restarting Xray.
+- Explicit migration with `configure --selection-file` accepts only a protected RouterKit-generated selection with the exact installed profile set and exact current subscription-node parameters, supporting intentional endpoint replacements without fuzzy or index-based enrollment.
+- Shared outbound generation between setup and refresh, and removed URI/Base64 parsing in favor of strict JSON import.
+- Added offline subscription transaction, scheduler installation, copied-worker, signal, recovery and one-profile verifier coverage. Hardware deployment/cron execution remain separate acceptance steps.
+
 ### Security
 - `live-install` now separates RouterKit runtime execution from native router transport: external native mode safely defaults to `external-evidence`, cannot launch local `/opt` runtime subprocesses or write receipt/transaction state below local `/opt`, and returns `ROUTERKIT_RUNTIME_EXECUTION_REQUIRED` for fresh/mutating target runtime work.
 - Brownfield runtime reuse now requires strict target/runtime evidence plus an explicit validated, fingerprint-bound `routerkit.local-endpoints.v1` manifest; adoption performs no profile acquisition, generation, bootstrap, backup, install, or autostart mutation and is recorded distinctly as `ADOPTED`.
@@ -36,7 +81,7 @@ All notable changes to this project will be documented in this file.
 - Setup now coordinates child shutdown and private profile cleanup for catchable SIGTERM/SIGHUP termination; uncatchable process or host termination remains a documented residual risk.
 
 ### Added
-- Exact `nc3812-netcrazeos-5.1.8` software support alongside the unchanged 5.1.5 default across native CLI, external transactions, live-install receipts/evidence, and JSON schemas. Added a sanitized native-syntax fixture, cross-contract isolation tests, and bilingual read-only compatibility evidence; full 5.1.8 runtime/write/reboot/rollback acceptance remains pending.
+- Exact `nc3812-netcrazeos-5.1.8` native syntax/transaction selection alongside the unchanged 5.1.5 default across native CLI, external transactions, live-install receipts/evidence, and JSON schemas. Added a synthetic reconstruction of reported native syntax, cross-contract and firmware/desktop boundary tests, and bilingual historical read-only observations with provenance limits; full 5.1.8 runtime/write/reboot/rollback acceptance remains pending.
 - Explicit `local-router` and `external-evidence` runtime modes, target-side execution handoff/resume, runtime evidence fields, endpoint-manifest input, and regression coverage proving external workstation execution cannot mutate local `/opt`.
 - First-class `routerkit live-install plan|apply|resume|status` orchestration for issue #41, with the complete bounded stage order, one installation-scope confirmation, stop-on-failure behavior, and resume without rerunning proved stages.
 - Owner-only versioned `routerkit.live-install.v1` receipts and `routerkit.live-install.evidence.v1` observations with intent/endpoint fingerprints, explicit state epochs, component/reboot handoffs, secret/config exclusion, and checked-in schemas.

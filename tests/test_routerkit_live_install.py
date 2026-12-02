@@ -22,7 +22,7 @@ import routerkit_live_install as live_install
 MAC = "02:22:33:44:55:66"
 ARTIFACT = {
     "artifact_key": "linux-arm64",
-    "release": "v26.3.27",
+    "release": "v26.11.9",
     "archive_sha256": "a" * 64,
 }
 ENDPOINT_MANIFEST = {
@@ -71,7 +71,7 @@ def make_evidence(
     client=True,
     runtime_target="router",
     runtime_ready=True,
-    xray_release="26.3.27",
+    xray_release="26.11.9",
     reboot_recovery_proven=True,
     endpoint_manifest_fingerprint="f" * 64,
 ):
@@ -951,7 +951,9 @@ class FailureAndCompatibilityTests(unittest.TestCase):
     def test_persistent_local_routing_state_is_preserved_by_existing_installer(self):
         script = (ROOT / "scripts" / "install-xray-direct.sh").read_text(encoding="utf-8")
         self.assertIn("routing-overrides.json", script)
-        self.assertIn('python3 "$ROUTING_HELPER" reconcile --yes', script)
+        self.assertIn("routerkit_install.py", script)
+        helper = (ROOT / "scripts/routerkit_install.py").read_text()
+        self.assertIn("reconcile_candidate_state(repo_root, root, candidate)", helper)
         command = live_install._source_setup_command(args(), ROOT)
         self.assertNotIn("--add-service", command)
 

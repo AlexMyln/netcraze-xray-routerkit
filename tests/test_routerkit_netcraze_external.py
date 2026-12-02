@@ -100,6 +100,27 @@ def render_state(state):
 
 
 class ExternalTransactionTests(unittest.TestCase):
+    def test_native_fixture_drift_cannot_pass_noop_readback_or_save(self):
+        text = (ROOT / "tests/fixtures/netcraze/nc3812-5.1.8-native.txt").read_text(encoding="utf-8")
+        manifest = manifest_three()
+        before = core.parse_running_config(text)
+        mutations = (
+            ("proxy upstream 127.0.0.1 1082", "proxy upstream 192.0.2.1 1082"),
+            ("proxy protocol socks5", "proxy protocol http"),
+            ("    up", "    down"),
+            ("proxy upstream 127.0.0.1 1082", "proxy upstream 127.0.0.1 1082\n    authentication identity synthetic"),
+            ("no permit global PPPoE0", "permit global PPPoE0"),
+            ("host 02:22:33:44:55:66 policy Policy0", "host 02:22:33:44:55:66 policy Policy1"),
+        )
+        for contract in core.SUPPORTED_CONTRACTS:
+            packet = external.build_external_transaction(manifest, before, hardware_contract=contract,
+                                                         device_mac=DEVICE_MAC, profile_slot=1)
+            for old, new in mutations:
+                observed = core.parse_running_config(text.replace(old, new, 1))
+                for phase in ("pre", "running", "saved"):
+                    with self.subTest(contract=contract, mutation=new, phase=phase), self.assertRaises(core.LiveAdapterError):
+                        external.verify_external_transaction(packet, manifest, observed, phase=phase)
+
     def test_5_1_8_native_fixture_parses_saved_form_and_reuses_all_objects(self):
         text = (ROOT / "tests/fixtures/netcraze/nc3812-5.1.8-native.txt").read_text(encoding="utf-8")
         state = core.parse_running_config(text)

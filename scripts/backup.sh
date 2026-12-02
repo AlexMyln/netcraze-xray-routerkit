@@ -1,11 +1,18 @@
 #!/bin/sh
 set -eu
+umask 077
 
 TS="$(date +%Y%m%d-%H%M%S)"
 BACKUP_DIR="/opt/backups/final-netcraze-xray-$TS"
 ARCHIVE="/opt/backups/final-netcraze-xray-$TS.tar.gz"
 
-mkdir -p "$BACKUP_DIR"
+mkdir -p /opt/backups
+if [ -e "$ARCHIVE" ] || [ -L "$ARCHIVE" ]; then
+    echo "ERROR: backup archive destination already exists." >&2
+    exit 1
+fi
+# Never reuse a previous checkpoint or alter its permissions.
+mkdir "$BACKUP_DIR"
 
 cp -a /opt/etc/xray "$BACKUP_DIR/xray" 2>/dev/null || true
 cp -a /opt/etc/init.d/S23xray-direct "$BACKUP_DIR/S23xray-direct" 2>/dev/null || true

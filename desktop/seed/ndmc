@@ -1,0 +1,20 @@
+#!/opt/bin/python3 -I
+"""Fixed transport helper; arguments originate in the existing native owner."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import sys
+
+if sys.platform != "linux" or os.geteuid() != 0 or os.uname().machine not in ("arm64", "aarch64"):
+    raise SystemExit(1)
+if len(sys.argv) != 3 or sys.argv[1] != "-c" or not 0 < len(sys.argv[2]) <= 4096 or any(c in sys.argv[2] for c in "\r\n\x00"):
+    raise SystemExit(1)
+pin = json.loads(Path("/opt/etc/routerkit-seed/lock.json").read_bytes())["native_helper"]
+path = Path("/bin/ndmc")
+m = path.stat()
+if (not stat.S_ISREG(m.st_mode) or m.st_uid != 0 or m.st_mode & 0o022 or m.st_size != pin["size"]
+        or hashlib.sha256(path.read_bytes()).hexdigest() != pin["sha256"]):
+    raise SystemExit(1)
+os.execve(str(path), [str(path), "-c", sys.argv[2]], {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"})

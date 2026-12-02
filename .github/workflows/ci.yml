@@ -41,6 +41,10 @@ jobs:
         run: |
           python3 -m py_compile scripts/check_public_data.py
           python3 -m py_compile scripts/routerkit_private_io.py
+          python3 -m py_compile scripts/routerkit_xray.py
+          python3 -m py_compile scripts/routerkit_migration.py
+          python3 -m py_compile scripts/routerkit_subscription.py
+          python3 -m py_compile scripts/routerkit-subscription.py
           python3 -m py_compile scripts/routerkit_profile_network.py
           python3 -m py_compile scripts/routerkit_profile_source.py
           python3 -m py_compile scripts/routerkit-profile-source.py
@@ -50,9 +54,15 @@ jobs:
           python3 -m py_compile scripts/routerkit-bootstrap.py
           python3 -m py_compile scripts/routerkit_artifact_network.py
           python3 -m py_compile scripts/routerkit_bootstrap_apply.py
+          python3 -m py_compile scripts/routerkit_control.py scripts/routerkit_mutation.py scripts/routerkit_package.py scripts/routerkit_update.py scripts/routerkit_update_candidate.py scripts/routerkit_subscription_check.py
+          python3 -m py_compile scripts/routerkit_home.py scripts/routerkit_home_native.py scripts/routerkit_panel.py scripts/routerkit_panel_boot.py
           python3 -m py_compile scripts/routerkit.py
           python3 -m py_compile scripts/routerkit-autostart.py
           python3 -m py_compile scripts/routerkit_autostart.py
+          python3 -m py_compile scripts/routerkit_autostart_fd.py
+          python3 -m py_compile scripts/routerkit_runtime_config.py
+          python3 -m py_compile scripts/routerkit_healthcheck.py
+          python3 -m py_compile scripts/routerkit_install.py
           python3 -m py_compile scripts/routerkit_devices.py
           python3 -m py_compile scripts/routerkit-devices.py
           python3 -m py_compile scripts/routerkit_netcraze_plan.py
@@ -70,6 +80,11 @@ jobs:
         run: |
           python3 scripts/validate_routerkit_platform_compatibility.py
           python3 -m unittest tests.test_routerkit_platform_compatibility -v
+
+      - name: Firmware evidence contract
+        run: |
+          python3 scripts/routerkit_firmware_compatibility.py validate
+          python3 -m unittest tests.test_routerkit_firmware_compatibility -v
 
       - name: Focused device discovery tests
         run: |
@@ -90,6 +105,13 @@ jobs:
           python3 -m unittest tests.test_routerkit_netcraze_live_compat -v
           python3 -m unittest tests.test_routerkit_netcraze_live_entrypoint -v
           python3 -m unittest tests.test_routerkit_netcraze_external -v
+
+      - name: Package signatures and interruption recovery
+        run: python3 -m unittest tests.test_routerkit_update tests.test_routerkit_subscription_dispatch -v
+
+      - name: Focused installation and healthcheck tests
+        run: |
+          python3 -m unittest tests.test_routerkit_install tests.test_routerkit_healthcheck tests.test_routerkit_autostart_fd -v
 
       - name: Focused autostart tests
         run: |
@@ -176,7 +198,8 @@ jobs:
 
   address-policy:
     name: Address policy (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    # setup-python publishes Python 3.8 builds for 24.04, not 26.04.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -198,3 +221,5 @@ jobs:
           python -m unittest tests.test_routerkit_profile_network.DestinationPolicyTests -v
           python -m unittest tests.test_routerkit_artifact_network -v
           python -m unittest tests.test_check_public_data -v
+          python -m unittest tests.test_routerkit_update tests.test_routerkit_subscription_dispatch -v
+          python -m unittest tests.test_routerkit_home tests.test_routerkit_panel tests.test_routerkit_panel_lifecycle -v

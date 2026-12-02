@@ -1,10 +1,10 @@
-# Hopper SE NC-3812: совместимость с NetcrazeOS 5.1.8
+# Hopper SE NC-3812: native syntax contract 5.1.8
 
-Дата evidence: **2026-10-17**, Europe/Samara. English: [nc3812-netcrazeos-5.1.8.md](nc3812-netcrazeos-5.1.8.md).
+Дата исторических наблюдений: **2026-10-17**, Europe/Samara. Независимое source review: **2026-12-03** относительно main `3837d65`. English: [nc3812-netcrazeos-5.1.8.md](nc3812-netcrazeos-5.1.8.md).
 
-## Поддержка в коде и уровень проверки
+## Syntax contract и уровень доказательств
 
-RouterKit принимает точный software contract `nc3812-netcrazeos-5.1.8` в
+RouterKit принимает точный native syntax/transaction contract `nc3812-netcrazeos-5.1.8` в
 native CLI, external planner/verifier, а также validators intent, receipt и
 evidence для `live-install`. Контракт `nc3812-netcrazeos-5.1.5` сохранён и
 остаётся значением по умолчанию для обратной совместимости. Для 5.1.8 нужно
@@ -13,18 +13,22 @@ evidence для `live-install`. Контракт `nc3812-netcrazeos-5.1.5` со�
 контракта 5.1.5 для другой firmware нет. Другие модели и не перечисленные
 версии эти live adapters не поддерживают.
 
-**Для 5.1.8 подтверждена совместимость native-чтения; полная hardware write и
-runtime acceptance не выполнена.** Добавление software contract не превращает
-неизвестные runtime-факты в PASS, не разрешает изменения роутера и не закрывает
+**Исходный PR сообщает о совместимости native-чтения на 5.1.8. Это review
+не добавляет независимо воспроизводимую hardware write или runtime acceptance.**
+
+Добавление syntax contract не превращает неизвестные runtime-факты в PASS, не разрешает изменения роутера и не закрывает
 hardware matrix #16 или brownfield acceptance rerun #41. Доказательства
 установки и reboot recovery от 2026-09-09 для 5.1.5 относятся к той firmware.
 
 ## Наблюдения существующей установки
 
-Проверены публичный RouterKit main `084a42f` и один живой Hopper SE.
-Настройки, службы, firmware, назначения клиентов и reboot не менялись.
-Конфигурационные снимки использовались для офлайн-парсинга в owner-only
-временных файлах и затем были удалены.
+Исходный аудит PR #57 сообщает о проверке публичного RouterKit main `084a42f`
+и одного живого Hopper SE без изменений настроек, служб, firmware, назначений
+или reboot. Этот исторический source ID не является revision установленного
+runtime. В отчёте сказано, что полные owner-only снимки затем удалены. В PR нет
+raw capture, его hash или установленной RouterKit revision. Таблица ниже
+передаёт наблюдения того отчёта; source review от 2026-12-03 не может независимо
+повторить аппаратные наблюдения.
 
 | Проверка | Наблюдение | Граница доказательства |
 | --- | --- | --- |
@@ -38,15 +42,17 @@ hardware matrix #16 или brownfield acceptance rerun #41. Доказатель
 | Планирование | Существующие parser и semantic-reuse planner распознают три пары Proxy/Policy без записи | Ожидаемый endpoint manifest построен по native config; установленный runtime manifest не прочитан |
 | DNS/клиент | Настроен unbound DoH; единственный клиент с явным VPN assignment был offline | DNS/HTTPS через этого клиента не проверены |
 
-В исходной проверке прошёл 81 focused software test. Тесты не выполняли запись
+Исходный отчёт сообщает о 81 успешном focused software test. Тесты не выполняли запись
 на роутер. Сохранённый
 [native fixture](../../tests/fixtures/netcraze/nc3812-5.1.8-native.txt) содержит
-только наблюдавшийся синтаксис Proxy/Policy и синтетический locally administered
-MAC клиента. Это не полный config export и не runtime evidence.
+синтетическую реконструкцию описанного синтаксиса Proxy/Policy. Descriptions и
+locally administered MAC — примеры. LF/CRLF тесты строят две сериализации одного
+примера, а не независимые running/saved captures. Fixture не имеет firmware
+provenance и не предоставляет runtime authority.
 Regression tests проверяют LF/CRLF parsing, semantic reuse, NOOP verification,
 оба контракта и отклонение неизвестных либо несовпадающих контрактов.
 
-## Подтверждение перезагрузки оператором
+## Историческое сообщение оператора о reboot
 
 После read-only аудита оператор сообщил, что перезагрузка проверена.
 Это подтверждение оператора для существующей установки 5.1.8. При работе
@@ -88,3 +94,31 @@ acceptance по-прежнему требует selected assignment и реал�
 Runtime-adoption, protected-DNS, read-before-write, fresh readback, verified
 save и rollback gates сохранены. Поддержка добавлена офлайн; на Hopper SE
 никаких действий не выполняется.
+
+## Текущие consumers и независимые gates
+
+Этот identifier выбирает общий native parsing/planning и связывает fingerprints
+intent, receipt, evidence и transaction. Он не определяет и не аутентифицирует
+model/channel/display/exact build. Orchestrator должен установить реальный
+целевой tuple; переданное вызывающим имя контракта не является hardware evidence.
+
+[Ledger 2026-12-01](firmware-compatibility.ru.md) остаётся закреплённым за runtime
+`137b4a80acfab48b7ce9687633980ef14f15f96f`, с `hardware=[]`. Его legacy native
+identity gate остаётся 5.1.5. Запрос ledger для 5.1.8 сохраняет незакрытый exact
+native contract gate и не разрешает writes. Это датированное review другой
+revision, а не текущий syntax allowlist. Не переписывайте hashes, revision или
+исторический platform manifest ради видимости приёмки этого PR.
+
+Home/panel используют общий semantic parser/planner и legacy default identifier
+transaction; они не выбирают и не доказывают новый firmware contract. Их target,
+active-generation, readback/save и shared-lock gates сохранены. Этот PR не
+добавляет panel firmware detection, origin enrollment или remote HTTPS.
+`native_identity` разбирает только identity зарегистрированного клиента.
+Desktop adapter использует отдельные signed seed, точный native firmware tuple
+и per-operation hardware acceptance. Добавление identifier не разрешает его
+component/media/upload/OPKG writes. Trust keys, package/channel authority и
+изменения frozen control-v1 bytes/ABI отсутствуют.
+
+Текущие JSON-only input, Xray **26.11.9**, subscription worker, package updater,
+panel и desktop acceptance отделены от наблюдений 2026-10-17.
+См. [независимый review packet](../reviews/pr57-native-contract.ru.md).

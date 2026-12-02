@@ -48,7 +48,15 @@ For a full installation whose goal includes per-device VPN policies, prefer this
 5. Run RouterKit bootstrap using the repository-pinned Xray artifact.
 6. Acquire the profile source through hidden input, protected file, or dedicated `ROUTERKIT_*` environment variable.
 7. Run generation, strict plan, preflight, backup, install, and healthcheck.
+   Installation validates the full unpublished candidate, including extra JSON
+   fragments and persisted direct overrides, before active config/init writes.
+   It starts/restarts and verifies Xray before healthcheck; no extra first-start
+   step is required. A later healthcheck failure does not automatically undo
+   the completed install. Keep autostart disabled on that failure.
 8. Enable RouterKit autostart only after healthcheck passes.
+   For a recurring HTTPS subscription, also configure and enable the on-router
+   `subscription` worker; see `docs/subscription-refresh.ru.md`. Preserve the
+   protected source and exact node bindings. Static JSON exports cannot refresh.
 9. If per-device routing is part of the requested goal, verify/install the native **Proxy client** system component before declaring the job complete.
 10. Use one controlled reboot, when authorized, to prove USB -> `/opt` -> Entware -> Xray -> autostart recovery.
 11. Create native loopback SOCKS proxy interfaces and native Internet access policies.
@@ -116,12 +124,14 @@ Known valid compatibility evidence from the NC-3812 hardware run on 2026-09-09:
 
 Treat these as established evidence, not fresh research questions on every future installation of the same contract.
 
-The separate `nc3812-netcrazeos-5.1.8` software contract is supported after the
-2026-10-17 read-only audit. See [its evidence and limits](docs/hardware/nc3812-netcrazeos-5.1.8.md).
+The separate `nc3812-netcrazeos-5.1.8` native syntax/transaction contract is
+accepted explicitly; its 2026-10-17 observations are historical reports. See [its evidence and limits](docs/hardware/nc3812-netcrazeos-5.1.8.md).
 Do not promote native read/parser compatibility to full runtime, write, reboot,
 or rollback acceptance. Keep the exact selected firmware contract consistent
 across intent, receipt, evidence, and transactions; do not reuse a 5.1.5 receipt
-on 5.1.8. The legacy default remains 5.1.5.
+on 5.1.8. The legacy default remains 5.1.5. This allowlist does not confer
+current firmware-ledger, panel or desktop installation acceptance; their exact
+identity/revision/authority gates remain independent.
 
 ## 7. Profile sources and shortlinks
 
@@ -133,9 +143,9 @@ Preferred inputs:
 - owner-only protected file;
 - dedicated `ROUTERKIT_*` environment variable.
 
-HTTPS shortlinks are legitimate profile sources. If a shortlink resolves to an HTML landing page instead of raw/Base64 VLESS data:
+HTTPS shortlinks are legitimate profile sources. If a shortlink resolves to an HTML landing page instead of JSON data:
 
-- do not ask the operator to manually reconstruct a VLESS URI if the normal subscription action can supply the real source;
+- do not ask the operator to manually reconstruct a VLESS URI instead of acquiring JSON if the normal subscription action can supply the real source;
 - use a safe browser/subscription flow to obtain the actual subscription source without exposing it;
 - feed the resulting source back into RouterKit's protected resolver/parser;
 - preserve RouterKit HTTPS/TLS/SSRF protections.
@@ -177,7 +187,7 @@ For Xray runtime, acceptable independent evidence includes:
 
 Do not tear down or reinstall a working service solely because a diagnostic helper has a known implementation limit.
 
-Historical note: the 2026-09-09 NC-3812 run exposed a false-negative when Xray owned more than 256 file descriptors. That defect was fixed in #37 with bounded high-FD coverage. Do not rediscover or reclassify the old 256-FD behavior as a current known limitation on a post-fix RouterKit checkout.
+Historical note: the 2026-09-09 NC-3812 run exposed a false-negative when Xray owned more than 256 file descriptors. The scanner fix originated in #37; the shared-core and standalone/copied-worker integration is fixed in #59. Core, autostart, healthcheck and subscription use the same scanner, with a strict fail-closed bound of 4096 entries and fresh-process regression coverage. The configured one-to-three-profile set is validated centrally. Do not rediscover the legacy limit or reintroduce a CLI-only monkeypatch. Above the real bound or on unreadable ownership evidence, fail closed rather than weakening the check.
 
 ## 10. Native Netcraze/Keenetic client routing
 
@@ -206,6 +216,14 @@ Take the relevant pre-change backup/checkpoint once when available. Verify it wh
 For native Netcraze/Keenetic configuration writes, prefer the saved/startup configuration as the rollback checkpoint when the management transport can retrieve it. A running-config snapshot is useful evidence but is not a substitute for knowing what a reboot would restore.
 
 Do not repeatedly block the same installation on a backup the operator explicitly waived or on a post-cutover downloadable artifact when the router's saved startup configuration and recovery path are already accepted for the current scope. Record the limitation accurately and continue within the operator's risk decision.
+
+Config installation retains a private checkpoint with old configs/init and
+original modes. Catchable apply failures attempt verified recovery; exit `3`
+means rollback is unproven, including an attempted start without PID cleanup
+proof. Preserve the checkpoint and management path. Install has no automatic
+whole-install power-loss/boot recovery. Subscription's separate single-generation
+journal is recovered on its next worker run. Adopted package updates have a separate
+full-tuple journal and frozen pre-import/boot recovery; do not mix these scopes.
 
 Never restore a whole startup configuration from a different hardware model.
 
@@ -379,3 +397,48 @@ If the external agent cannot satisfy a RouterKit invariant with its current tool
 - do not report RouterKit complete when native client routing or another requested stage is still missing.
 
 The desired property is portability: **any competent agent should be able to read this repository and execute the same RouterKit contract without inventing its own architecture.**
+
+
+## 16. Current capability and public documentation boundaries
+
+Use [the current architecture](docs/architecture/overview.md) and existing CLI
+help together with owning code when writing operational instructions. Generated
+configs and input use JSON only. The importer accepts independent VLESS
+outbounds/config subscriptions with both legacy `vnext` and flat settings,
+preserving supported TCP/raw, TLS/Reality and XHTTP JSON. Unsupported
+inbound/routing/DNS/proxy/file dependencies fail closed; see
+[JSON boundary and migration](docs/json-profiles.md). URI/text/Base64 and the
+legacy wizard are removed. The package updater backend is implemented; use
+[its transaction contract](docs/architecture/update-transaction.md) and
+`update check|plan|apply|status|rollback`. One-time `update adopt` installs the
+frozen entrypoints for an existing accepted runtime. Check/plan must not execute
+target code or write `/opt`; runtime mutation requires the accepted root/USB EXT4/arm64
+target and trusted prerequisites. Never bypass signatures, exact pins, shared writer
+lock or durable recovery. No production trust/channel/package is provisioned by
+source/CI readiness. The [Entware VPN/update panel](docs/panel.md) is implemented in source; its certificate trust/native remote HTTPS handoffs and hardware acceptance remain explicit. Frozen control-v1 bytes/ABI must not change for the panel. Panel mutations use the common CLI allowlist, detached durable jobs and the existing shared writer lock; never add a console/RCI/path passthrough or preview bypass to production.
+A checkout refresh does not update an already copied subscription worker;
+explicit `subscription enable --yes` performs refresh/verification and installs
+that compatible bundle. Subscription source enrollment/scheduling is not
+implicit in `setup` or existing-runtime adoption.
+
+Keep RU/EN operational guides aligned. Preserve dated hardware records as
+historical evidence; do not convert offline/CI PASS or preliminary NetcrazeOS
+5.1.5 evidence into support for every later model/firmware. Do not include real
+sources, credentials, configs, inventories, raw logs, operator-specific private report/checkpoint
+paths or personal commit email in public docs, PRs or artifacts. Use GitHub
+noreply for both author and committer and the publication guard before push.
+
+Use the [2026-12-01 firmware matrix](docs/hardware/firmware-compatibility.md)
+and `scripts/routerkit_firmware_compatibility.py` for exact dated evidence and
+the bounded canary packet. A source candidate/valid packet does not authorize
+writes or expand the named native contract. Unknown model/channel/display/build
+and RouterKit revisions remain unvalidated; never join labels by build-prefix
+convention or promote source/synthetic/historical evidence to current hardware.
+
+## 17. Desktop first-install adapter
+
+The Windows/Linux Qt source/synthetic preview is documented in [its contract](docs/architecture/desktop-installer.md). It is not a production installation capability. Preserve exact target/USB confirmation, immutable operator scope, write-ahead receipts, readback/save and no-replay-on-unknown rules. Native auth/version diagnostic success must never enable unproven media/component/upload/OPKG writes. The authenticated Entware seed/dependency closure and exact firmware acceptance remain explicit gates. No desktop `/opt`, test transport switch, TLS/lock/target bypass, browser configuration fallback, Home.gate relaxation or frozen control-v1 change is allowed. After adoption use a fresh active-generation process for native/panel work. Keep test servers/keys/receipts/configs out of portable artifacts. Public builds use pinned wheel hashes, GitHub noreply identities and the publication guard; preview artifacts do not provision production trust/channel or authorize roadmap item 7.
+
+The [native/seed source contract](docs/architecture/native-seed.md) connects the GUI to typed operations and an offline pinned closure, not hardware acceptance. Never turn an unsigned seed candidate or a successful QEMU userspace test into delivery authority. Preserve exact component catalog/build checks, no-replay native journals, target UUID revalidation, private TLS enrollment and fresh frozen dispatch after adoption. `Session` retries reads only; fresh-process resume requires login and exact binding. The selected bundle supplies no trust keys. Verify its entire v2 seed/runtime closure before USB confirmation and re-read uploaded bytes before OPKG activation. Unknown outcomes prohibit replay. Public GUI remains diagnostic until release provisioning and exact hardware acceptance are supplied.
+
+[Offline provisioning tooling](docs/install-bundle-provisioning.md) accepts independent public pins and an external detached signature, never a private key. Preserve seed-purpose signing bytes, exact source/bootstrap/installer/IPK reconstruction, private atomic outputs and no-overwrite semantics. Empty acceptance permits offline verification only; it cannot embed a test authority in an executable or authorize native writes. Test signers stay ephemeral/private and outside artifacts. Do not fabricate hardware rows or run the provisioned binary branch without real acceptance. Default CI builds remain unprovisioned previews.

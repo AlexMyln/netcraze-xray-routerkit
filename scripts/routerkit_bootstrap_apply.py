@@ -1415,7 +1415,7 @@ def _combine_finalization_error(
     return finalization_error
 
 
-def apply_bootstrap_transaction(
+def _apply_bootstrap_transaction_locked(
     manifest: Mapping[str, Any],
     *,
     target_root: Path = Path("/opt"),
@@ -1475,3 +1475,15 @@ def apply_bootstrap_transaction(
         raise pending_error
     assert transaction_result is not None
     return transaction_result
+
+
+def apply_bootstrap_transaction(manifest, *, target_root=Path("/opt"), **kwargs):
+    from routerkit_control import mutation, ControlError
+    try:
+        with mutation(target_root):
+            from routerkit_control import ACTIVE
+            if (Path(target_root) / ACTIVE).exists():
+                raise BootstrapApplyError("Adopted runtime requires the package update transaction.", exit_code=2)
+            return _apply_bootstrap_transaction_locked(manifest, target_root=target_root, **kwargs)
+    except ControlError as exc:
+        raise BootstrapApplyError("RouterKit mutation blocked: " + exc.code, exit_code=exc.exit_code) from None

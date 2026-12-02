@@ -1,5 +1,10 @@
 # Netcraze/Keenetic: Proxy и политики для выбранных устройств — RU
 
+[English](netcraze-ui.md) · [Документация](README.ru.md)
+
+Описанная модель объектов применяется к native CLI/RCI и явно выбранной человеком работе в UI. Агенты обязаны использовать planners/verifiers RouterKit и поддерживаемый программный transport; Web UI не является автоматическим fallback. Прочитайте относящиеся running/saved state, примените только resolved delta, проверьте read-back до save, затем saved state и реальный client traffic.
+
+
 RouterKit создаёт локальные SOCKS endpoint, но **сам по себе не переводит клиентские устройства через VPN**.
 
 Нужна штатная цепочка Netcraze/Keenetic:
@@ -105,3 +110,5 @@ sh scripts/healthcheck.sh
 Для каждого назначенного клиента по возможности проверьте active sessions/counters и реальный ответный трафик через его policy.
 
 Если RouterKit listener, PID/executable identity и реальный SOCKS/HTTPS traffic доказаны независимо, а отдельный diagnostic verifier имеет известный false-negative, фиксируйте tooling defect отдельно и не объявляйте рабочую VPN-службу сломанной.
+
+Приёмка выбранного клиента требует domain DNS и HTTPS через нужную policy. IP-only либо router-side SOCKS недостаточны; deliberate direct overrides могут оставлять отдельные destinations прямыми. Отсутствие client-probe transport остаётся именованным pending handoff.
