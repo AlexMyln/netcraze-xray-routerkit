@@ -22,6 +22,11 @@ window.addEventListener('storage', event => {
 const $ = id => document.getElementById(id);
 const state = {csrf: null, snapshot: null, busy: false, sourceKind: 'json', sourceNodes: null, update: null};
 const errors = {
+  REMOTE_REQUEST_CONFLICT: 'Уже сохранён другой запрос или изменилась TLS identity/версия. Отмените прежний запрос и сделайте новый явный выбор.',
+  REMOTE_REQUEST_STALE: 'Запрос устарел. Отмените его и подготовьте новый для текущей панели.',
+  REMOTE_ORIGIN_INVALID: 'Нужен точный HTTPS-адрес домена без пути. Допустимые внешние порты: 443, 5083, 5443, 8083, 8443, 65083.',
+  REMOTE_SCOPE_REQUIRED: 'Явно выберите облако, домен и native HTTPS scope.',
+  REMOTE_REQUEST_INVALID: 'Проверьте адрес и имя native учётной записи.',
   SOURCE_RECOVERY_REQUIRED: 'Импорт был прерван. Восстановите прежние профили и источник, чтобы продолжить.',
   AUTH_REQUIRED: 'Войдите в панель, чтобы продолжить.', LOGIN_FAILED: 'Пароль не подошёл. Проверьте его и попробуйте ещё раз.',
   LOGIN_RATE_LIMIT: 'Слишком много попыток входа. Подождите минуту.', BUSY: 'RouterKit выполняет другую операцию. Подождите её завершения.',
@@ -41,6 +46,8 @@ const errors = {
   GENERATION_CHANGED_REVIEW_REQUIRED: 'Версия изменилась, но финальный результат операции не подтверждён. Проверьте состояние.',
 };
 const results = {
+  NATIVE_HTTPS_PROXY_HANDOFF: 'Запрос подготовлен. Удалённый доступ требует указанных проверок; роутер не изменён.',
+  REMOTE_REQUEST_FORGOTTEN: 'Запрос отменён. Native настройки роутера не изменялись.',
   SOURCE_RECOVERED: 'Прежние профили и источник восстановлены. VPN проверен.',HEALTHY: 'Проверка пройдена: прямое подключение и все VPN-профили работают.', HEALTH_FAILED: 'Проверка выявила недоступное подключение. Проверьте профили и интернет.',
   RUNNING: 'VPN запущен и проверен.', STOPPED: 'VPN остановлен. Назначения устройств сохранены.', ASSIGNED: 'Выбранное устройство переведено на VPN. Изменение сохранено и проверено.',
   NORMAL_PATH_RESTORED: 'Для устройства восстановлен сохранённый обычный путь.', APPLIED: 'Изменения применены.', UPDATED: 'Профили обновлены.', UNCHANGED: 'Изменений нет.',
@@ -62,7 +69,7 @@ async function api(path, body) {
 }
 function report(error) { $('source-recover').hidden = error.message !== 'SOURCE_RECOVERY_REQUIRED'; notice(errors[error.message] || (error.message === 'CONNECTION_RETRY' ? 'Панель временно недоступна. Если операция принята, она продолжит работу. Обновите страницу, чтобы узнать статус.' : 'Не удалось завершить операцию. Код: ' + error.message), true); }
 function requestId() { const bytes = new Uint8Array(16); crypto.getRandomValues(bytes); return Array.from(bytes, x => x.toString(16).padStart(2, '0')).join(''); }
-function lock(busy) { state.busy = busy; for (const button of document.querySelectorAll('main button, dialog button')) if (button.id !== 'logout' && !button.hasAttribute('data-close') && !button.closest('#confirm-dialog')) button.disabled = busy; if (!busy) renderUpdate(); }
+function lock(busy) { state.busy = busy; for (const button of document.querySelectorAll('main button, dialog button')) if (button.id !== 'logout' && !button.hasAttribute('data-close') && !button.closest('#confirm-dialog')) button.disabled = busy; if (!busy) { renderUpdate(); renderRemote(); } }
 async function confirm(title, message) { $('confirm-title').textContent = title; $('confirm-description').textContent = message; const dialog = $('confirm-dialog'); dialog.returnValue = ''; dialog.showModal(); return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once: true})); }
 async function refresh() { state.snapshot = await api('/api/state'); $('source-recover').hidden = true; render(); }
 function render() {
@@ -91,7 +98,34 @@ function render() {
   renderRules('domains', s.direct_domains, 'domain'); renderRules('services', s.direct_services, 'service');
   $('service').replaceChildren(option('', 'Выберите сервис'), ...s.services.filter(name => !s.direct_services.includes(name)).map(name => option(name, name)));
   $('rollback-hint').textContent = s.rollback_available ? 'Доступно состояние на момент последнего обновления: версия, профили, подписка и исключения. Выбор подключения для устройств сохраняется отдельно.' : 'Сохранённого состояния пока нет. Можно проверить подключения; автоматический откат станет доступен после пакетного обновления.';
-  $('restore').disabled = !s.rollback_available || state.busy; renderUpdate();
+  $('restore').disabled = !s.rollback_available || state.busy; renderUpdate(); renderRemote();
+}
+const remoteBlockers = {
+  REMOTE_REQUEST_REQUIRED: 'Нужен явный выбор облака, домена и native HTTPS.',
+  EXACT_FIRMWARE_REMOTE_ACCEPTANCE_REQUIRED: 'Нужна приёмка этой операции для точной модели, сборки и версии RouterKit.',
+  ROUTER_MODE_AND_CLOUD_COMPONENT_REQUIRED: 'Нужен режим «Роутер» и компонент облачных служб/CrazeDNS.',
+  CLOUD_FIRMWARE_ELIGIBILITY_REQUIRED: 'Нужна проверка доступности CrazeDNS для этой прошивки.',
+  CRAZEDNS_DOMAIN_AND_HTTPS_LISTENER_REQUIRED: 'Нужно подтвердить домен и внешний HTTPS listener.',
+  UPSTREAM_CA_AND_HOSTNAME_VERIFICATION_UNPROVEN: 'Проверка CA и имени сертификата HTTPS upstream пока не подтверждена.',
+  ROUTER_LOCAL_HTTPS_UPSTREAM_UNPROVEN: 'Доступ native proxy к HTTPS панели на самом роутере пока не подтверждён.',
+  NATIVE_AUTH_LOGIN_POST_COOKIE_ACCEPTANCE_REQUIRED: 'Нужно проверить native вход, отдельный вход панели, POST, cookie и CSRF.',
+  EXTERNAL_HOST_ORIGIN_ENROLLMENT_INACTIVE: 'Внешние Host/Origin ещё не активированы.',
+  READBACK_SAVE_ROLLBACK_ACCEPTANCE_REQUIRED: 'Нужна приёмка read-back, сохранения и точного отката.',
+  REMOTE_NATIVE_TRANSPORT_REQUIRED: 'Локальный native транспорт недоступен; нужен поддерживаемый программный путь.',
+  REMOTE_NATIVE_SCHEMA_UNPROVEN: 'Форма native состояния не подтверждена. План не разрешает изменений.',
+  REMOTE_STARTUP_STATE_DRIFT: 'Текущее и сохранённое native состояние различаются.',
+  REMOTE_WEB_APPLICATION_CONFLICT: 'Приложение с этим именем уже имеет другие настройки. Автозамены нет.',
+  NATIVE_ACCOUNT_PERMISSION_REQUIRED: 'Нужно проверить право http-proxy выбранной учётной записи; оно не ограничено одним приложением.',
+  REMOTE_STATE_REVIEW_REQUIRED: 'Защищённый запрос требует проверки оператором. Локальный доступ сохранён.',
+};
+function renderRemote() {
+  if (!state.snapshot) return;
+  const saved = state.snapshot.remote_access || {requested: false};
+  const remote = state.remotePlan && state.remotePlan.request_id === saved.request_id ? state.remotePlan : saved;
+  $('remote-status').textContent = remote.requested ? 'Запрос сохранён. Удалённый доступ не настроен; локальная панель работает.' : 'Удалённый доступ не настроен. Локальная панель работает без CrazeDNS.';
+  $('remote-blockers').replaceChildren(...(remote.blockers || []).map(code => text('li', remoteBlockers[code] || code)));
+  $('remote-plan').hidden = $('remote-forget').hidden = !remote.request_id;
+  $('remote-open').disabled = state.busy || Boolean(remote.request_id);
 }
 function renderRules(id, values, kind) { $(id).replaceChildren(...values.map(value => { const row = text('li', ''); row.append(text('span', value)); const button = text('button', '×'); button.setAttribute('aria-label', 'Удалить исключение ' + value); button.addEventListener('click', () => routing(kind, value, false)); row.append(button); return row; })); }
 function renderUpdate() {
@@ -114,6 +148,8 @@ async function poll(identifier) {
     localStorage.removeItem('routerkit-job'); lock(false);
     const value = job.result || {result: 'OPERATION_FAILED'};
     if (job.action === 'source.inspect' && job.state === 'complete') showSelection(value);
+    if (job.action === 'remote.plan' && job.state === 'complete') state.remotePlan = value;
+    if (job.action === 'remote.forget') state.remotePlan = null;
     if (job.action === 'update.check') state.update = value;
     if (job.action === 'update.apply' || job.action === 'update.rollback') { state.update = null; if (job.state === 'complete') { sessionStorage.setItem('routerkit-completed', job.action); notice('Операция завершена. Подключаемся к обновлённой панели…'); await new Promise(r => setTimeout(r, 2500)); location.reload(); return; } }
     notice(errors[value.result] || results[value.result] || (job.state === 'complete' ? 'Операция завершена.' : 'Операция не завершена. Код: ' + value.result), job.state === 'failed');
@@ -146,6 +182,15 @@ $('apply-update').addEventListener('click', async () => { if (await confirm('У�
 $('restore').addEventListener('click', async () => { if (await confirm('Восстановить сохранённое состояние?', 'Будут восстановлены код, Xray, конфигурация, подписка и расписание на момент сохранённого обновления. Более поздние настройки в этой границе могут быть заменены. Выбор подключения для устройств не изменятся.')) run('update.rollback', {confirm: true}); });
 $('import').addEventListener('click', () => openSource('json')); $('subscription').addEventListener('click', () => openSource('https'));
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => button.closest('dialog').close());
+$('remote-open').addEventListener('click', () => { $('remote-form').reset(); $('remote-dialog').showModal(); });
+$('remote-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const params = {external_origin: $('remote-origin').value, native_user: $('remote-user').value, consent: {cloud: $('remote-cloud-consent').checked, domain: $('remote-domain-consent').checked, native_https: $('remote-native-consent').checked}, confirm: true};
+  if (!await confirm('Сохранить запрос на удалённый доступ?', 'Адрес: ' + params.external_origin + '. Запрос выбирает дополнительный scope; сейчас он не включает облако, проброс или native доступ.')) return;
+  $('remote-dialog').close(); $('remote-form').reset(); state.remotePlan = null; await run('remote.request', params);
+});
+$('remote-plan').addEventListener('click', () => run('remote.plan', {request_id: state.snapshot.remote_access.request_id}));
+$('remote-forget').addEventListener('click', async () => { if (await confirm('Отменить запрос?', 'Будут удалены только сохранённый запрос и его план. Это не отключает native доступ, настроенный вне RouterKit.')) await run('remote.forget', {request_id: state.snapshot.remote_access.request_id, confirm: true}); });
 $('source-form').addEventListener('submit', async event => { event.preventDefault(); let source; if (state.sourceKind === 'json') { const file = $('json-file').files[0]; if (!file || file.size > 2000000) { notice('Выберите JSON-файл размером до 2 МБ.', true); return; } source = await file.text(); $('json-file').value = ''; } else { source = $('source-url').value; $('source-url').value = ''; } await run('source.inspect', {kind: state.sourceKind, source}); });
 $('selection-form').addEventListener('submit', async event => { event.preventDefault(); const selection = [...$('selections').querySelectorAll('select')].map(select => ({slot: Number(select.dataset.slot), choice: Number(select.value)})); if (new Set(selection.map(x => x.choice)).size !== selection.length) { notice('Для каждого профиля нужен отдельный узел.', true); return; } $('source-dialog').close(); await run('source.apply', {candidate_id: state.sourceNodes.candidate_id, selection, confirm: true, enroll: state.sourceKind === 'https' && $('enroll').checked}); });
 $('schedule-toggle').addEventListener('click', async () => { const enabled = state.snapshot.subscription.enabled; if (!enabled && !await confirm('Включить автообновление подписки?', 'RouterKit сначала проверит источник и профили, затем будет обновлять их каждые 2 часа.')) return; run(enabled ? 'subscription.disable' : 'subscription.enable', enabled ? {} : {confirm: true}); });

@@ -75,7 +75,7 @@ class SetupTests(fixtures.PrivateRoot):
         update.panel_compatibility(self.root, {}, self.root)  # old #62 without panel
         self.put(panel.CONFIG, {})
         self.error('PANEL_PACKAGE_HANDOFF', lambda: update.panel_compatibility(self.root, {}, self.root))
-        required = {'scripts/routerkit_home.py', 'scripts/routerkit_home_native.py', 'scripts/routerkit_panel.py', 'scripts/routerkit_panel_boot.py', 'assets/panel/index.html', 'assets/panel/app.js', 'assets/panel/style.css'}
+        required = {'scripts/routerkit_home.py', 'scripts/routerkit_home_native.py', 'scripts/routerkit_panel.py', 'scripts/routerkit_panel_boot.py', 'scripts/routerkit_panel_remote.py', 'assets/panel/index.html', 'assets/panel/app.js', 'assets/panel/style.css'}
         for name in required:
             self.put('candidate/' + name, b'synthetic')
         self.put('lib/routerkit/panel-v1/routerkit_panel_boot.py', b'accepted stable bootstrap')

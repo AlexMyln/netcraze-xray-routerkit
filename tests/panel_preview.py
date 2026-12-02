@@ -23,6 +23,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 import routerkit_control as c
 import routerkit_panel as panel
+import routerkit_panel_remote as remote
 from routerkit_home import validate_request
 from routerkit_profile_source import parse_compatible_nodes, safe_node_summary
 
@@ -46,7 +47,9 @@ class PreviewHome:
         return {}, self.repo
     def snapshot(self):
         if self.interrupted_source: raise c.ControlError('SOURCE_RECOVERY_REQUIRED')
-        return copy.deepcopy(self.data)
+        value = copy.deepcopy(self.data)
+        value['remote_access'] = remote.status(self.root)
+        return value
     def execute(self, request):
         action, params = validate_request(request)
         time.sleep(.3)
@@ -54,6 +57,12 @@ class PreviewHome:
             if action == 'source.recover':
                 self.interrupted_source = False
                 return {'result': 'SOURCE_RECOVERED'}
+            if action.startswith('remote.'):
+                # Explicit synthetic loopback preview only; no target transport.
+                with patch.object(remote, 'binding', return_value=('a' * 64, {'bind': '192.168.1.1', 'port': 8443, 'origin': 'https://192.168.1.1:8443'}, 'b' * 64)):
+                    if action == 'remote.request': return remote.prepare(self.root, params)
+                    if action == 'remote.forget': return remote.forget(self.root, params['request_id'])
+                    return remote.plan(self.root, params['request_id'])
             if action == 'health': return {'result': 'HEALTHY'}
             if action == 'vpn.stop': self.data['running'] = False; return {'result': 'STOPPED'}
             if action in ('vpn.start', 'vpn.restart'): self.data['running'] = True; return {'result': 'RUNNING'}

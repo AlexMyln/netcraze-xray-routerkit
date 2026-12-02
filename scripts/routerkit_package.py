@@ -32,7 +32,7 @@ REQUIRED = {"scripts/routerkit.py", "scripts/routerkit_control.py", "scripts/rou
             "scripts/routerkit_update_candidate.py", "templates/S23xray-direct", "manifests/xray-artifacts.json"}
 
 PANEL_FILES = {"scripts/routerkit_home.py", "scripts/routerkit_home_native.py",
-               "scripts/routerkit_panel.py", "scripts/routerkit_panel_boot.py",
+               "scripts/routerkit_panel.py", "scripts/routerkit_panel_boot.py", "scripts/routerkit_panel_remote.py",
                "assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"}
 
 def fail(code):

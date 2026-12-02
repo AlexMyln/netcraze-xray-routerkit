@@ -175,3 +175,10 @@ An installed accepted endpoint manifest is required for exact slots. If it is no
 For a pre-existing VPN assignment without a saved ordinary path, the dialog explicitly offers the main policy as the return path; only that confirmation authorizes it. An exact NOOP never guesses a prior path. Parser-visible saved/running policy drift before write produces `STARTUP_STATE_DRIFT` without persisting unrelated unsaved changes.
 
 The [desktop first-install preview](desktop-installer.md) keeps its cold-start wizard on the PC. It does not bypass this panel's working-runtime/adoption gate. Native seed delivery and first certificate trust remain explicit acceptance gaps.
+
+
+The [optional remote request and read-only plan](panel-remote-access.md) now use the common
+authenticated action allowlist and protected intent. The UI explicitly selects
+cloud/domain/native HTTPS scopes; all native writes/save and external-origin
+activation remain blocked pending exact firmware, upstream CA/name and native
+auth/browser acceptance. A source projection match is never save authority.

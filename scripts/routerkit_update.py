@@ -417,7 +417,7 @@ def panel_compatibility(root, files, generation):
     if not (root / "etc/routerkit/panel/config.json").exists():
         return
     required = {"scripts/routerkit_home.py", "scripts/routerkit_home_native.py",
-                "scripts/routerkit_panel.py", "scripts/routerkit_panel_boot.py",
+                "scripts/routerkit_panel.py", "scripts/routerkit_panel_boot.py", "scripts/routerkit_panel_remote.py",
                 "assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"}
     if not required.issubset(files):
         raise c.ControlError("PANEL_PACKAGE_HANDOFF", 1)

@@ -278,6 +278,26 @@ class HttpTests(PrivateRoot):
         self.server.jobs.finish('a' * 32, {'result': 'HEALTHY'})
         status, data, _ = self.request('POST', '/api/jobs', request, headers)
         self.assertEqual(status, 202); self.assertEqual(json.loads(data)['state'], 'complete')
+    def test_remote_intent_does_not_enroll_external_host_or_delegate_identity(self):
+        from tests.test_routerkit_panel_remote import PARAMS
+        import routerkit_panel_remote as remote
+        with patch.object(remote, 'binding', return_value=('a' * 64, {}, 'b' * 64)):
+            remote.prepare(self.root, PARAMS)
+        for forwarded in ({'X-Forwarded-User': 'admin'}, {'Remote-User': 'admin'}, {'X-Forwarded-Host': 'panel.router.example', 'X-Forwarded-Proto': 'https'}):
+            self.assertEqual(self.request('GET', '/api/state', headers=forwarded)[0], 401)
+        self.assertEqual(self.request('POST', '/api/login', {'password': PASSWORD}, {'Host': 'panel.router.example', 'Origin': 'https://panel.router.example'})[0], 403)
+        self.assertEqual(self.request('POST', '/api/login', {'password': PASSWORD}, {'Origin': 'https://panel.router.example'})[0], 403)
+        self.login()  # LAN survives the optional handoff.
+    def test_duplicate_origin_is_rejected_before_login(self):
+        connection = http.client.HTTPSConnection('127.0.0.1', self.port, context=self.client_context, timeout=10)
+        body = json.dumps({'password': PASSWORD})
+        connection.putrequest('POST', '/api/login')
+        for key, value in [('Origin', self.origin), ('Origin', 'https://evil.example'), ('Content-Type', 'application/json'), ('Content-Length', str(len(body)))]:
+            connection.putheader(key, value)
+        connection.endheaders(body.encode())
+        response = connection.getresponse()
+        self.assertEqual(response.status, 403)
+        response.read(); connection.close()
     def test_pending_recovery_and_new_generation_never_serve_old_imports(self):
         self.put(c.JOURNAL, {'untrusted': 'pending'})
         self.assertEqual(self.request('GET', '/')[0], 503)

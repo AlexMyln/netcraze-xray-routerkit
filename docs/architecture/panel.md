@@ -143,3 +143,10 @@ source/synthetic proofs, not router installation or a firmware matrix.
 Remote native HTTPS access remains the typed capability handoff described in
 [operations](../panel.md). The current exact LAN Host/Origin is not automatically
 extended to an arbitrary cloud domain. No authority/channel/key is published.
+
+
+The [optional remote request and read-only plan](../panel-remote-access.md) now use the common
+authenticated action allowlist and protected intent. The UI explicitly selects
+cloud/domain/native HTTPS scopes; all native writes/save and external-origin
+activation remain blocked pending exact firmware, upstream CA/name and native
+auth/browser acceptance. A source projection match is never save authority.
