@@ -55,3 +55,11 @@ WAN, firewall or forwarding change. Native remote HTTPS is an explicit capabilit
 handoff, not an automatic UI fallback. Sessions, requests, native checkpoints and
 job receipts are private target state, outside public release assets. See the
 [panel contract](docs/architecture/panel.md) for limits and recovery boundaries.
+
+## Desktop first-install preview
+
+The native Qt app has no public test, insecure, target/lock bypass or raw router command switch. Native auth/version diagnostics are the only real-router operations. Native writes require an independently proven exact firmware/capability/seed contract, absent in this preview. Passwords/sources stay out of argv/logs/telemetry and local receipts; protected target source bindings retain existing owners. No global CA or release authority is silently installed. Package contents exclude tests, keys, private receipts and generated configs; see [desktop trust/recovery](docs/architecture/desktop-installer.md).
+
+Native/seed source modules require purpose-separated Ed25519, explicit out-of-band application trust and exact source/closure pins before confirmation/delivery. A chosen bundle cannot supply authority keys. The GUI stage adapter retries reads only, reauthenticates against exact identity and queries durable write outcomes; unknown outcomes prohibit replay. Uploaded bytes are re-read before OPKG activation. The narrow first-run TLS service is distinct from Home/panel adoption and has a bounded enrollment lifetime, protected spool and no raw command/path API. Completion requires fresh accepted-generation proof and a completed panel receipt. Source/QEMU proof never authorizes a native write; see [native seed boundaries](docs/architecture/native-seed.md).
+
+[Provisioning tooling](docs/install-bundle-provisioning.md) performs offline prepare/external-signature/assemble/verify with independently supplied public pins. It never imports or creates a private signing key. It reconstructs seed entries from the pinned original installer/IPKs and app-bound bootstrap/source. Outputs are private and published atomically without overwrite. Empty or incomplete hardware acceptance blocks authority embedding in a binary; default preview audit rejects any authority directory. Synthetic test signers and work products must never enter CI artifacts or Git.

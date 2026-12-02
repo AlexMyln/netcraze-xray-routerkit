@@ -25,6 +25,8 @@ RouterKit installs and operates Xray client profiles on supported Netcraze/Keene
 
 ## Choose a workflow
 
+- [Windows/Linux graphical preview (6.1)](docs/desktop-installer.md): native Qt wizard and portable builds with synthetic proof; real-router writes remain gated.
+
 - [Install from zero](docs/install-from-zero.md): prepare storage/Entware, install the runtime, configure selected clients and prove reboot recovery.
 - [Guided setup](docs/guided-installer.md): generate/plan on a workstation, or explicitly apply on the target router.
 - [Live installation runbook](docs/live-install-runbook.md): bounded runtime and native configuration orchestration, including supported external MCP/RMM transport and named handoffs.

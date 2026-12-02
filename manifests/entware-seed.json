@@ -1,0 +1,1040 @@
+{
+  "schema": "routerkit.entware-lock.v1",
+  "date": "2026-12-01",
+  "target": "aarch64-k3.10",
+  "feeds": [
+    {
+      "url": "https://bin.entware.net/aarch64-k3.10/Packages",
+      "sha256": "260069869100a17dfb9a0d37662180ddd4a42703a685c7e5df57f3638fba5e23"
+    },
+    {
+      "url": "https://bin.entware.net/aarch64-k3.10/keenetic/Packages",
+      "sha256": "10de5a162e1157fbcb6e36afd413e631afeda0bfe4e416fc927371bdd836962d"
+    }
+  ],
+  "installer": {
+    "url": "https://bin.entware.net/aarch64-k3.10/installer/aarch64-installer.tar.gz",
+    "size": 3239233,
+    "sha256": "a34c04cca5b5da3d8b7f8fa6e2a20f9e9f78b68157129da8754e117b08bcc287"
+  },
+  "roots": [
+    "python3",
+    "openssl-util",
+    "curl",
+    "ca-bundle",
+    "unzip",
+    "coreutils-sha256sum",
+    "opkg",
+    "poorbox",
+    "entware-release",
+    "cron"
+  ],
+  "providers": {
+    "ca-certs": "ca-bundle"
+  },
+  "packages": [
+    {
+      "name": "ca-bundle",
+      "version": "20260816-2",
+      "architecture": "all",
+      "filename": "ca-bundle_20260816-2_all.ipk",
+      "size": 107102,
+      "sha256": "2b59fb803ede1b9bf4638d5522f469cb6e5a82da564331cf818bd69b7544372a",
+      "url": "https://bin.entware.net/aarch64-k3.10/ca-bundle_20260816-2_all.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "ca-bundle-any",
+        "ca-certs",
+        "ca-certificates-any"
+      ]
+    },
+    {
+      "name": "coreutils",
+      "version": "9.11-1",
+      "architecture": "aarch64-3.10",
+      "filename": "coreutils_9.11-1_aarch64-3.10.ipk",
+      "size": 1021,
+      "sha256": "a17960b5f957aa8c3c4d119b71467b1e069aa724469e4322e83dd820297bef99",
+      "url": "https://bin.entware.net/aarch64-k3.10/coreutils_9.11-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "coreutils-any"
+      ]
+    },
+    {
+      "name": "coreutils-sha256sum",
+      "version": "9.11-1",
+      "architecture": "aarch64-3.10",
+      "filename": "coreutils-sha256sum_9.11-1_aarch64-3.10.ipk",
+      "size": 32147,
+      "sha256": "c07858e48a4e4707d7d52d963d29501d7b71ecff1645f54e0569778eb9369f45",
+      "url": "https://bin.entware.net/aarch64-k3.10/coreutils-sha256sum_9.11-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "coreutils"
+      ],
+      "provides": [
+        "coreutils-sha256sum-any"
+      ]
+    },
+    {
+      "name": "cron",
+      "version": "4.1-7",
+      "architecture": "aarch64-3.10",
+      "filename": "cron_4.1-7_aarch64-3.10.ipk",
+      "size": 37348,
+      "sha256": "d73ffd02ace65f6dcc4d245775e507a4ce605f1234aa19f6bd7eb5386ecca608",
+      "url": "https://bin.entware.net/aarch64-k3.10/cron_4.1-7_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "cron-any"
+      ]
+    },
+    {
+      "name": "curl",
+      "version": "8.23.0-1",
+      "architecture": "aarch64-3.10",
+      "filename": "curl_8.23.0-1_aarch64-3.10.ipk",
+      "size": 85084,
+      "sha256": "fbba58f278945d75bb235e21121820eec5b1b1c84f9eae37b8c307e0f034cbbc",
+      "url": "https://bin.entware.net/aarch64-k3.10/curl_8.23.0-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libcurl"
+      ],
+      "provides": [
+        "curl-any"
+      ]
+    },
+    {
+      "name": "entware-release",
+      "version": "2026.11-1",
+      "architecture": "all",
+      "filename": "entware-release_2026.11-1_all.ipk",
+      "size": 1229,
+      "sha256": "1a13ff678cefd918f7b5070a8106b916ab7d570619a55796ace28bd7b9aee13b",
+      "url": "https://bin.entware.net/aarch64-k3.10/entware-release_2026.11-1_all.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "entware-release-any"
+      ]
+    },
+    {
+      "name": "libbz2",
+      "version": "1.0.8-2",
+      "architecture": "aarch64-3.10",
+      "filename": "libbz2_1.0.8-2_aarch64-3.10.ipk",
+      "size": 33585,
+      "sha256": "6fc421ec062914c1fa093f6360379512a02af1b793d7a1672cb029bd2cc717d9",
+      "url": "https://bin.entware.net/aarch64-k3.10/libbz2_1.0.8-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "libbz2-any"
+      ]
+    },
+    {
+      "name": "libc",
+      "version": "2.27-12",
+      "architecture": "aarch64-3.10",
+      "filename": "libc_2.27-12_aarch64-3.10.ipk",
+      "size": 1367275,
+      "sha256": "2e0890ada42c28676135198b325b215e169c2549e646a20d3cbb55bcf9be5a61",
+      "url": "https://bin.entware.net/aarch64-k3.10/libc_2.27-12_aarch64-3.10.ipk",
+      "depends": [
+        "libgcc"
+      ],
+      "provides": [
+        "libc-any"
+      ]
+    },
+    {
+      "name": "libcurl",
+      "version": "8.23.0-1",
+      "architecture": "aarch64-3.10",
+      "filename": "libcurl_8.23.0-1_aarch64-3.10.ipk",
+      "size": 355340,
+      "sha256": "cdb5f65d1519d591f32fd03a3ab976a3d61d23603cf503692e97292f46f10e95",
+      "url": "https://bin.entware.net/aarch64-k3.10/libcurl_8.23.0-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libopenssl",
+        "zlib",
+        "libnghttp2",
+        "ca-bundle"
+      ],
+      "provides": [
+        "libcurl-any"
+      ]
+    },
+    {
+      "name": "libffi",
+      "version": "3.8.0-1",
+      "architecture": "aarch64-3.10",
+      "filename": "libffi_3.8.0-1_aarch64-3.10.ipk",
+      "size": 23606,
+      "sha256": "1ea5caf9ebb9e8bbbfa1db6b181603ece3b4ac485765fca1de134c8974582a61",
+      "url": "https://bin.entware.net/aarch64-k3.10/libffi_3.8.0-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "libffi-any"
+      ]
+    },
+    {
+      "name": "libgcc",
+      "version": "8.4.0-12",
+      "architecture": "aarch64-3.10",
+      "filename": "libgcc_8.4.0-12_aarch64-3.10.ipk",
+      "size": 36756,
+      "sha256": "8cfa38d0a541419413dbf4b24983eeb572e3c61d3a4424939ee27fab89ebe990",
+      "url": "https://bin.entware.net/aarch64-k3.10/libgcc_8.4.0-12_aarch64-3.10.ipk",
+      "depends": [],
+      "provides": [
+        "libgcc-any"
+      ]
+    },
+    {
+      "name": "libgdbm",
+      "version": "1.25-1",
+      "architecture": "aarch64-3.10",
+      "filename": "libgdbm_1.25-1_aarch64-3.10.ipk",
+      "size": 37338,
+      "sha256": "7ea770fb3e64227e58769729bc2d47924e74167dd7635fa5fcffba27de46eb9e",
+      "url": "https://bin.entware.net/aarch64-k3.10/libgdbm_1.25-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "libgdbm-any"
+      ]
+    },
+    {
+      "name": "liblzma",
+      "version": "5.8.4-2",
+      "architecture": "aarch64-3.10",
+      "filename": "liblzma_5.8.4-2_aarch64-3.10.ipk",
+      "size": 91111,
+      "sha256": "cab7045c7fe8173ccc3151bf669d45a5257c25690a4d9e04fcf547c66d1cf42e",
+      "url": "https://bin.entware.net/aarch64-k3.10/liblzma_5.8.4-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libpthread"
+      ],
+      "provides": [
+        "liblzma-any"
+      ]
+    },
+    {
+      "name": "libncursesw",
+      "version": "6.6.20260801-4a",
+      "architecture": "aarch64-3.10",
+      "filename": "libncursesw_6.6.20260801-4a_aarch64-3.10.ipk",
+      "size": 256430,
+      "sha256": "2515cc0c7d42686e534f51c384273986acc111796194cd764a16da6ce5c2b744",
+      "url": "https://bin.entware.net/aarch64-k3.10/libncursesw_6.6.20260801-4a_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "terminfo"
+      ],
+      "provides": [
+        "libncursesw-any"
+      ]
+    },
+    {
+      "name": "libnghttp2",
+      "version": "1.70.0-1",
+      "architecture": "aarch64-3.10",
+      "filename": "libnghttp2_1.70.0-1_aarch64-3.10.ipk",
+      "size": 79247,
+      "sha256": "dde6fe401921fe090c86b5aa45d110bdbb70d14ee008a76a1d83c6f1a64430be",
+      "url": "https://bin.entware.net/aarch64-k3.10/libnghttp2_1.70.0-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "libnghttp2-any"
+      ]
+    },
+    {
+      "name": "libopenssl",
+      "version": "3.5.9-3",
+      "architecture": "aarch64-3.10",
+      "filename": "libopenssl_3.5.9-3_aarch64-3.10.ipk",
+      "size": 2482869,
+      "sha256": "5727d2bba99add89c5e26e1483ce6d7cd42eb5066df12ef044b1e590ee273d0b",
+      "url": "https://bin.entware.net/aarch64-k3.10/libopenssl_3.5.9-3_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "zlib"
+      ],
+      "provides": [
+        "libopenssl-any"
+      ]
+    },
+    {
+      "name": "libopenssl-conf",
+      "version": "3.5.9-3",
+      "architecture": "aarch64-3.10",
+      "filename": "libopenssl-conf_3.5.9-3_aarch64-3.10.ipk",
+      "size": 5821,
+      "sha256": "43ddefad6a0d8786511c7195e9cf3130c55625a3d831cc4a7a2dc879142a7822",
+      "url": "https://bin.entware.net/aarch64-k3.10/libopenssl-conf_3.5.9-3_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libopenssl"
+      ],
+      "provides": [
+        "libopenssl-conf-any"
+      ]
+    },
+    {
+      "name": "libpthread",
+      "version": "2.27-12",
+      "architecture": "aarch64-3.10",
+      "filename": "libpthread_2.27-12_aarch64-3.10.ipk",
+      "size": 44827,
+      "sha256": "89784fb69ff1c1611fa8ad390981a7f927fe9ddfaf211bf594bf51ff6a9126ca",
+      "url": "https://bin.entware.net/aarch64-k3.10/libpthread_2.27-12_aarch64-3.10.ipk",
+      "depends": [
+        "libgcc"
+      ],
+      "provides": [
+        "libpthread-any"
+      ]
+    },
+    {
+      "name": "libpython3",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "libpython3_3.14.7-2_aarch64-3.10.ipk",
+      "size": 2950243,
+      "sha256": "9599681ac9c37ee31e08e3b16fe469dbb0b67f81142dde9ba4cfbf9658aa814a",
+      "url": "https://bin.entware.net/aarch64-k3.10/libpython3_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "libpython3-any"
+      ]
+    },
+    {
+      "name": "libreadline",
+      "version": "8.3-1",
+      "architecture": "aarch64-3.10",
+      "filename": "libreadline_8.3-1_aarch64-3.10.ipk",
+      "size": 178905,
+      "sha256": "f8df28543a9fb316f6a9bc52a1e08903bd20764bddfe96692b047880c0a6dffc",
+      "url": "https://bin.entware.net/aarch64-k3.10/libreadline_8.3-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libncursesw"
+      ],
+      "provides": [
+        "libreadline-any"
+      ]
+    },
+    {
+      "name": "librt",
+      "version": "2.27-12",
+      "architecture": "aarch64-3.10",
+      "filename": "librt_2.27-12_aarch64-3.10.ipk",
+      "size": 13453,
+      "sha256": "d4af813162469ce5d1a0027dd56ff6ef103963125e0c97d40e762d2d4b4f8424",
+      "url": "https://bin.entware.net/aarch64-k3.10/librt_2.27-12_aarch64-3.10.ipk",
+      "depends": [
+        "libpthread"
+      ],
+      "provides": [
+        "librt-any"
+      ]
+    },
+    {
+      "name": "libsqlite3",
+      "version": "3.54.1-1",
+      "architecture": "aarch64-3.10",
+      "filename": "libsqlite3_3.54.1-1_aarch64-3.10.ipk",
+      "size": 722026,
+      "sha256": "70291d683f37b151b90b80e2079d34c639cf5d361757b15832e3cc8aa18d8b90",
+      "url": "https://bin.entware.net/aarch64-k3.10/libsqlite3_3.54.1-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libpthread",
+        "zlib"
+      ],
+      "provides": [
+        "libsqlite3-any"
+      ]
+    },
+    {
+      "name": "libssp",
+      "version": "8.4.0-12",
+      "architecture": "aarch64-3.10",
+      "filename": "libssp_8.4.0-12_aarch64-3.10.ipk",
+      "size": 4248,
+      "sha256": "896d0d1de8a5813c7b624b02f3de69e05c811c02fa3e702d4be4b44f3b7d04f4",
+      "url": "https://bin.entware.net/aarch64-k3.10/libssp_8.4.0-12_aarch64-3.10.ipk",
+      "depends": [],
+      "provides": [
+        "libssp-any"
+      ]
+    },
+    {
+      "name": "libuuid",
+      "version": "2.42.2-1",
+      "architecture": "aarch64-3.10",
+      "filename": "libuuid_2.42.2-1_aarch64-3.10.ipk",
+      "size": 16167,
+      "sha256": "c07dc26ef3d36be457d25d97f52a8442fe9a7d973ec50ff8075dec4915aaae67",
+      "url": "https://bin.entware.net/aarch64-k3.10/libuuid_2.42.2-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "librt"
+      ],
+      "provides": [
+        "libuuid-any"
+      ]
+    },
+    {
+      "name": "libzstd",
+      "version": "1.5.7-1",
+      "architecture": "aarch64-3.10",
+      "filename": "libzstd_1.5.7-1_aarch64-3.10.ipk",
+      "size": 302390,
+      "sha256": "ddf3027b9b54b0739fa0410e5965f71a9c144bbd39b4dc1fa07e84aeebb84735",
+      "url": "https://bin.entware.net/aarch64-k3.10/libzstd_1.5.7-1_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "libzstd-any"
+      ]
+    },
+    {
+      "name": "openssl-util",
+      "version": "3.5.9-3",
+      "architecture": "aarch64-3.10",
+      "filename": "openssl-util_3.5.9-3_aarch64-3.10.ipk",
+      "size": 383657,
+      "sha256": "ef98d64103fd992d5f7d0482bfb6cf2712d98ad2a5785b91f2781ed6f7fda3c0",
+      "url": "https://bin.entware.net/aarch64-k3.10/openssl-util_3.5.9-3_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libopenssl",
+        "libopenssl-conf"
+      ],
+      "provides": [
+        "openssl-util-any"
+      ]
+    },
+    {
+      "name": "opkg",
+      "version": "2025.11.05~80503d94-1",
+      "architecture": "aarch64-3.10",
+      "filename": "opkg_2025.11.05~80503d94-1_aarch64-3.10.ipk",
+      "size": 421483,
+      "sha256": "53c9b97e145743c7212970c468e6853a53cf2bf568e9d2dfe7fe8127778a10fe",
+      "url": "https://bin.entware.net/aarch64-k3.10/opkg_2025.11.05~80503d94-1_aarch64-3.10.ipk",
+      "depends": [],
+      "provides": [
+        "opkg-any"
+      ]
+    },
+    {
+      "name": "poorbox",
+      "version": "1.38.0-1",
+      "architecture": "aarch64-3.10_kn",
+      "filename": "poorbox_1.38.0-1_aarch64-3.10_kn.ipk",
+      "size": 488123,
+      "sha256": "9135151b24202b36f633a85529df07d2386564191de551652e477096fc6ba6e6",
+      "url": "https://bin.entware.net/aarch64-k3.10/keenetic/poorbox_1.38.0-1_aarch64-3.10_kn.ipk",
+      "depends": [],
+      "provides": [
+        "poorbox-any"
+      ]
+    },
+    {
+      "name": "python3",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3_3.14.7-2_aarch64-3.10.ipk",
+      "size": 1462,
+      "sha256": "da514b52f297fe9bd2b918254daf81f52c0226a8e70bf54b5dd158bce67c9d3b",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "python3-asyncio",
+        "python3-codecs",
+        "python3-ctypes",
+        "python3-dbm",
+        "python3-decimal",
+        "python3-logging",
+        "python3-lzma",
+        "python3-multiprocessing",
+        "python3-ncurses",
+        "python3-openssl",
+        "python3-pydoc",
+        "python3-readline",
+        "python3-sqlite3",
+        "python3-unittest",
+        "python3-urllib",
+        "python3-uuid",
+        "python3-xml"
+      ],
+      "provides": [
+        "python3-any"
+      ]
+    },
+    {
+      "name": "python3-asyncio",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-asyncio_3.14.7-2_aarch64-3.10.ipk",
+      "size": 274173,
+      "sha256": "9a157531307b8918b9dbf8ae0afa85236947badf4d9f52f63554eea29c879ec7",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-asyncio_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light"
+      ],
+      "provides": [
+        "python3-asyncio-any"
+      ]
+    },
+    {
+      "name": "python3-base",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-base_3.14.7-2_aarch64-3.10.ipk",
+      "size": 225628,
+      "sha256": "e306c149d7c2e68087f149565b136e5e1e859fab9e2ece8e6445a453fb394664",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-base_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libpython3"
+      ],
+      "provides": [
+        "python3-base-any"
+      ]
+    },
+    {
+      "name": "python3-codecs",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-codecs_3.14.7-2_aarch64-3.10.ipk",
+      "size": 728028,
+      "sha256": "0c873fb1129fbf05c3a4eb9b0f8ae57a6228c23f4e3cc0cdf2e7e5bfbc6b80a9",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-codecs_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light"
+      ],
+      "provides": [
+        "python3-codecs-any"
+      ]
+    },
+    {
+      "name": "python3-ctypes",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-ctypes_3.14.7-2_aarch64-3.10.ipk",
+      "size": 119972,
+      "sha256": "70f45ad70ae1125106eee34a78eaaa992164edd34d66fde98ea1f6363077eae5",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-ctypes_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "libffi"
+      ],
+      "provides": [
+        "python3-ctypes-any"
+      ]
+    },
+    {
+      "name": "python3-dbm",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-dbm_3.14.7-2_aarch64-3.10.ipk",
+      "size": 28842,
+      "sha256": "59183d227f3c66673a2fa18746e969c94aa7de5fbf97480ea54a026c0d56ad56",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-dbm_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "libgdbm"
+      ],
+      "provides": [
+        "python3-dbm-any"
+      ]
+    },
+    {
+      "name": "python3-decimal",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-decimal_3.14.7-2_aarch64-3.10.ipk",
+      "size": 165174,
+      "sha256": "272d7be9d43947259044a2c0f82769ee8b41b9c13ce359672174b9899e4f5ae5",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-decimal_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light"
+      ],
+      "provides": [
+        "python3-decimal-any"
+      ]
+    },
+    {
+      "name": "python3-light",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-light_3.14.7-2_aarch64-3.10.ipk",
+      "size": 3499712,
+      "sha256": "59f9bef0efc4d967ba9aff6c5a3a19b946042827d41c32d382a1c568d49cfc96",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-light_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-base",
+        "libbz2",
+        "zlib",
+        "libzstd"
+      ],
+      "provides": [
+        "python3-light-any"
+      ]
+    },
+    {
+      "name": "python3-logging",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-logging_3.14.7-2_aarch64-3.10.ipk",
+      "size": 88285,
+      "sha256": "3c842758a50ceaf9fc6392463395b9e24d9df98fdccb13f54169be2f0a3b977b",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-logging_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light"
+      ],
+      "provides": [
+        "python3-logging-any"
+      ]
+    },
+    {
+      "name": "python3-lzma",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-lzma_3.14.7-2_aarch64-3.10.ipk",
+      "size": 24110,
+      "sha256": "b25595b3c70a67610e09f9bb7a77f106f77c3b0a67bcc6c3b19a760f04bcc833",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-lzma_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "liblzma"
+      ],
+      "provides": [
+        "python3-lzma-any"
+      ]
+    },
+    {
+      "name": "python3-multiprocessing",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-multiprocessing_3.14.7-2_aarch64-3.10.ipk",
+      "size": 184394,
+      "sha256": "d2e50d2d823f01df21dd34b16f0e2d23c8435f5d7090d4478bede1b4ab397809",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-multiprocessing_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light"
+      ],
+      "provides": [
+        "python3-multiprocessing-any"
+      ]
+    },
+    {
+      "name": "python3-ncurses",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-ncurses_3.14.7-2_aarch64-3.10.ipk",
+      "size": 75358,
+      "sha256": "af32445bd3fa910441e6b949cff23f523b3a2631fc124fe79c72ce0d23721337",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-ncurses_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "libncursesw"
+      ],
+      "provides": [
+        "python3-ncurses-any"
+      ]
+    },
+    {
+      "name": "python3-openssl",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-openssl_3.14.7-2_aarch64-3.10.ipk",
+      "size": 107554,
+      "sha256": "c94d5d33a02e263e1a44e2cd0d1d46df034688bab11ea59e5edc577c04831202",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-openssl_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "libopenssl",
+        "ca-certs"
+      ],
+      "provides": [
+        "python3-openssl-any"
+      ]
+    },
+    {
+      "name": "python3-pydoc",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-pydoc_3.14.7-2_aarch64-3.10.ipk",
+      "size": 290550,
+      "sha256": "e8fbdee8aeede051f78f2652c3a88b8ce486333a788e93f7dbebd42b37df5c1b",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-pydoc_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light"
+      ],
+      "provides": [
+        "python3-pydoc-any"
+      ]
+    },
+    {
+      "name": "python3-readline",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-readline_3.14.7-2_aarch64-3.10.ipk",
+      "size": 15757,
+      "sha256": "69bcfef88ecbcb300b6d2ab41dcabc57d69d7cf538a59e9b04899aec5d9aa3a9",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-readline_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "libreadline"
+      ],
+      "provides": [
+        "python3-readline-any"
+      ]
+    },
+    {
+      "name": "python3-sqlite3",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-sqlite3_3.14.7-2_aarch64-3.10.ipk",
+      "size": 70706,
+      "sha256": "b0e9c2a7fd8fee5381fd12ac6f0476659551a16fd440185280e91b6ff1895135",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-sqlite3_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "libsqlite3"
+      ],
+      "provides": [
+        "python3-sqlite3-any"
+      ]
+    },
+    {
+      "name": "python3-unittest",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-unittest_3.14.7-2_aarch64-3.10.ipk",
+      "size": 136462,
+      "sha256": "8a565b746f477d15f81df33d09dc46322706e64cadfea294db12c6b6079cf47f",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-unittest_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light"
+      ],
+      "provides": [
+        "python3-unittest-any"
+      ]
+    },
+    {
+      "name": "python3-urllib",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-urllib_3.14.7-2_aarch64-3.10.ipk",
+      "size": 254995,
+      "sha256": "3e0d620966d430781caba8453bc463d1679ae78ae0136caa9ef11aaaa7dfab01",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-urllib_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light"
+      ],
+      "provides": [
+        "python3-urllib-any"
+      ]
+    },
+    {
+      "name": "python3-uuid",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-uuid_3.14.7-2_aarch64-3.10.ipk",
+      "size": 20761,
+      "sha256": "b6dbcf194ce18f062490b8888456c20701b82147ffa1fee5dd953fc8a04b96e4",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-uuid_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "libuuid"
+      ],
+      "provides": [
+        "python3-uuid-any"
+      ]
+    },
+    {
+      "name": "python3-xml",
+      "version": "3.14.7-2",
+      "architecture": "aarch64-3.10",
+      "filename": "python3-xml_3.14.7-2_aarch64-3.10.ipk",
+      "size": 358925,
+      "sha256": "43e0043e1d56194acfde680491611e96dd1783ff95f36b26a0802ff9d4d5f7ca",
+      "url": "https://bin.entware.net/aarch64-k3.10/python3-xml_3.14.7-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "python3-light",
+        "python3-urllib"
+      ],
+      "provides": [
+        "python3-xml-any"
+      ]
+    },
+    {
+      "name": "terminfo",
+      "version": "6.6.20260801-4a",
+      "architecture": "aarch64-3.10",
+      "filename": "terminfo_6.6.20260801-4a_aarch64-3.10.ipk",
+      "size": 9976,
+      "sha256": "e56e632319a58d4f63b5f47f91d46d0703ae69b9854d634a23fff9c3511ed3ee",
+      "url": "https://bin.entware.net/aarch64-k3.10/terminfo_6.6.20260801-4a_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "terminfo-any"
+      ]
+    },
+    {
+      "name": "unzip",
+      "version": "6.0-9",
+      "architecture": "aarch64-3.10",
+      "filename": "unzip_6.0-9_aarch64-3.10.ipk",
+      "size": 114595,
+      "sha256": "0e9e6cb44aaa39107c6ad62b72621363312d6a3accc2302dc260583d79ebc560",
+      "url": "https://bin.entware.net/aarch64-k3.10/unzip_6.0-9_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "unzip-any"
+      ]
+    },
+    {
+      "name": "zlib",
+      "version": "2.3.3-2",
+      "architecture": "aarch64-3.10",
+      "filename": "zlib_2.3.3-2_aarch64-3.10.ipk",
+      "size": 75094,
+      "sha256": "ad404aaa66e10120982dd8addb164faa19e98e87fa9c39f2be3c69dd306d9ef5",
+      "url": "https://bin.entware.net/aarch64-k3.10/zlib_2.3.3-2_aarch64-3.10.ipk",
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread"
+      ],
+      "provides": [
+        "zlib-any"
+      ]
+    }
+  ],
+  "native_helper": {
+    "path": "/bin/ndmc",
+    "size": 74728,
+    "sha256": "c439fb0948602b136537966eb4e7cc6692e3eb70b35e6e2c7408687f9de9b76b",
+    "evidence": "static-firmware-only",
+    "firmware_sha256": "39b74270e3eb8d7fe17aee4a43840f5af151530a6a7d3b0cd69f3960d8f209e2"
+  },
+  "cron_init_sha256": "9f5d6601f0d6d3b9a41d45442177e4682a7b62be545e512447b070182d515f23",
+  "service_support": {
+    "package": {
+      "name": "opt-ndmsv2",
+      "version": "1.0-17",
+      "architecture": "aarch64-3.10_kn",
+      "filename": "opt-ndmsv2_1.0-17_aarch64-3.10_kn.ipk",
+      "url": "https://bin.entware.net/aarch64-k3.10/keenetic/opt-ndmsv2_1.0-17_aarch64-3.10_kn.ipk",
+      "sha256": "29d70a0c2e19c3f06665868378cbd4408693606a12720a7e1f59650a68bba3e8",
+      "size": 3861,
+      "depends": [
+        "libc",
+        "libssp",
+        "librt",
+        "libpthread",
+        "libgcc",
+        "libstdcpp",
+        "ldconfig",
+        "findutils",
+        "terminfo",
+        "opkg",
+        "entware-release",
+        "locales",
+        "zoneinfo-asia",
+        "zoneinfo-europe"
+      ],
+      "provides": [
+        "opt-ndmsv2-any"
+      ]
+    },
+    "files": {
+      "etc/init.d/rc.func": {
+        "source": "opt/etc/init.d/rc.func",
+        "sha256": "21195841ccb8e6eea13c12f425764c4e8ea3e09b3d930c7c177c09dc011d8e41",
+        "size": 2842,
+        "mode": 420
+      }
+    }
+  }
+}

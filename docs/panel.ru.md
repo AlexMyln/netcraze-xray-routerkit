@@ -170,3 +170,5 @@ publication остаются отдельными этапами.
 Установленный accepted endpoint manifest обязателен для точных slots. Если он ещё не сохранён на target, передайте setup `--endpoint-manifest-file` с прежним защищённым generated manifest. Он проверяется против активных listener ports и сохраняется как общий protected manifest. Порядок inbounds JSON не используется как источник slot identity.
 
 Для pre-existing VPN assignment без сохранённого ordinary path диалог явно предлагает основную политику как путь возврата; только подтверждение такого выбора разрешает изменение. Exact NOOP не требует угадывать прежний путь. Несовпадение parser-visible saved/running policies до write возвращает `STARTUP_STATE_DRIFT`, без persistence чужих несохранённых изменений.
+
+[Desktop preview первой установки](desktop-installer.ru.md) выполняет cold-start мастер на ПК. Он не обходит working-runtime/adoption gate панели. Native seed delivery и первичное доверие сертификату остаются явными acceptance gaps.

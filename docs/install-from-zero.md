@@ -86,3 +86,5 @@ Prove the selected client's actual assignment, policy-reachable DNS and real dom
 Use [end-user switching instructions](friend-instruction.md) with the actual accepted policy names. Preserve private startup-config, runtime checkpoints and subscription state outside Git. Install only the operator's public SSH key, prove a separate key login, then disable password authentication only if authorized and proven safe; otherwise leave the working access and record follow-up.
 
 Report installed code/artifact, runtime and reboot evidence, selected policies/clients, ordinary/Default behavior and genuine unresolved limits. Distinguish a service failure from a tooling defect; do not reinstall a working service solely because of an auxiliary false-negative.
+
+The [Windows/Linux graphical preview (6.1)](desktop-installer.md) implements the source/synthetic wizard and native portable builds. Real-router USB/component/upload/Entware writes remain gated; this preview does not replace the accepted target preparation below.

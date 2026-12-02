@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 from routerkit_control import ControlError, digest, encode, decode, read, safe_relative, verify_tree, ABI
 from routerkit_artifact_network import download_pinned_archive
+import routerkit_package_schema as schema
 
 REPOSITORY = "AlexMyln/netcraze-xray-routerkit"
 SCHEMA = "routerkit.release.v1"
@@ -38,31 +39,19 @@ def fail(code):
     raise ControlError(code, 1)
 
 def release_url(url, *, channel=False):
-    if not isinstance(url, str):
-        fail("URL_POLICY")
-    parsed = urlsplit(url)
-    if (parsed.scheme != "https" or parsed.netloc != "github.com" or parsed.query or parsed.fragment
-            or not re.fullmatch(r"/" + REPOSITORY + r"/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", parsed.path)
-            or "/latest/" in parsed.path.lower()):
-        fail("URL_POLICY")
-    return url
+    try:
+        return schema.release_url(url, channel=channel)
+    except schema.PackageSchemaError as error:
+        fail(str(error))
 
 def load_trust(path):
     data, mode = read(path, 16384)
     if mode & 0o077:
         fail("TRUST_PERMISSIONS")
-    value = decode(data)
-    if (not isinstance(value, dict) or set(value) != {"schema", "public_key_der", "fingerprint", "metadata_url", "minimum_sequence"}
-            or value["schema"] != TRUST_SCHEMA or type(value["minimum_sequence"]) is not int or value["minimum_sequence"] < 1):
-        fail("TRUST_INVALID")
     try:
-        key = bytes.fromhex(value["public_key_der"])
-    except (ValueError, TypeError):
-        fail("TRUST_INVALID")
-    if len(key) != 44 or not key.startswith(ED25519_SPKI) or digest(key) != value["fingerprint"]:
-        fail("TRUST_INVALID")
-    release_url(value["metadata_url"], channel=True)
-    return value
+        return schema.validate_trust(data)
+    except schema.PackageSchemaError as error:
+        fail(str(error))
 
 def verify_signature(metadata, signature, trust, openssl):
     if len(signature) != 64:
@@ -85,60 +74,22 @@ def verify_signature(metadata, signature, trust, openssl):
             fail("SIGNATURE_INVALID")
 
 def validate_metadata(data, *, now=None, minimum=1):
-    value = decode(data)
-    if (not isinstance(value, dict) or set(value) != {"schema", "repository", "version", "sequence", "expires", "source_commit", "compatibility", "package", "files", "xray", "worker_bundle"}
-            or value["schema"] != SCHEMA or value["repository"] != REPOSITORY
-            or not isinstance(value["version"], str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value["version"])
-            or type(value["sequence"]) is not int or value["sequence"] < minimum
-            or type(value["expires"]) is not int or value["expires"] <= (int(time.time()) if now is None else now)
-            or not isinstance(value["source_commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", value["source_commit"])):
-        fail("METADATA_INVALID_OR_EXPIRED")
-    if not isinstance(value["compatibility"], dict) or any(type(value["compatibility"].get(k)) is not int for k in ("control_abi", "config_schema")) or value["compatibility"] != {"control_abi": ABI, "architecture": "linux-arm64", "config_schema": 1, "source_format": "json"}:
-        fail("COMPATIBILITY_HANDOFF")
-    package = value["package"]
-    if (not isinstance(package, dict) or set(package) != {"url", "sha256", "size"}
-            or not isinstance(package["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", package["sha256"])
-            or type(package["size"]) is not int or not 1 <= package["size"] <= MAX_PACKAGE):
-        fail("PACKAGE_RECORD_INVALID")
-    release_url(package["url"])
-    files = value["files"]
-    if not isinstance(files, dict) or not REQUIRED.issubset(files) or not len(files) <= MAX_ENTRIES:
-        fail("FILES_INVALID")
-    if PANEL_FILES.intersection(files) and not PANEL_FILES.issubset(files):
-        fail("PANEL_FILES_INCOMPLETE")
-    bundle = value["worker_bundle"]
-    if (not isinstance(bundle, list) or not 1 <= len(bundle) <= 32 or len(bundle) != len(set(bundle))
-            or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.py", name) or "scripts/" + name not in files for name in bundle)
-            or "routerkit-subscription.py" not in bundle):
-        fail("WORKER_BUNDLE_INVALID")
-    total = 0
-    for name, record in files.items():
-        if (not allowed_content(name) or not isinstance(record, dict) or set(record) != {"sha256", "size", "mode"}
-                or not isinstance(record["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"])
-                or type(record["size"]) is not int or not 0 < record["size"] <= MAX_FILE or type(record["mode"]) is not int or record["mode"] != 0o600):
-            fail("FILES_INVALID")
-        total += record["size"]
-    if total > MAX_PACKAGE:
-        fail("FILES_BOUND")
-    # Reuse the strict repository-owned Xray artifact schema, without importing
-    # anything from the untrusted candidate tree.
     import importlib.util
     spec = importlib.util.spec_from_file_location("routerkit_pinned_schema", Path(__file__).with_name("routerkit-bootstrap.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    def validate_xray(value):
+        try:
+            module.validate_manifest(value)
+        except module.BootstrapError:
+            raise ValueError from None
     try:
-        module.validate_manifest(value["xray"])
-    except module.BootstrapError:
-        fail("XRAY_PIN_INVALID")
-    return value
+        return schema.validate_metadata(data, validate_xray=validate_xray, now=now, minimum=minimum)
+    except schema.PackageSchemaError as error:
+        fail(str(error))
 
 def allowed_content(name):
-    if not safe_relative(name):
-        return False
-    return (bool(re.fullmatch(r"scripts/[A-Za-z0-9_-]+\.(py|sh)", name))
-            or name in ("templates/S23xray-direct", "manifests/xray-artifacts.json")
-            or bool(re.fullmatch(r"routing/services/[a-z0-9_-]+\.json", name))
-            or name in ("assets/panel/index.html", "assets/panel/app.js", "assets/panel/style.css"))
+    return schema.allowed_content(name)
 
 def unpack(archive, value, destination):
     data, _ = read(archive, MAX_PACKAGE)
