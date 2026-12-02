@@ -111,25 +111,30 @@ target instrumentation, transport, arbitrary PID/command, journal fabrication,
 router USB durability or boot/traffic acceptance is supplied. Current hardware
 cells and production trust/channel/release remain open.
 
-## Pending desktop continuation and build invariant
+## Desktop storage, native TLS and committed builds
 
-PR #68 proposes an immutable reviewed disk/partition/UUID plan for an unused
+[The merged native continuation](native-seed.md#auto-mounted-usb-and-first-native-tls-trust-source-continuation) (PR #68) implements an immutable reviewed disk/partition/UUID plan for an unused
 auto-mounted USB, with separate signed per-operation storage-unmount acceptance,
 write-ahead receipt, read-back and completed-unmount proof before initialization.
 Unknown/no-op/partial outcomes cannot authorize replay. Existing OPKG, in-use
 storage and target/USB drift remain refusals.
 
-Its first native TLS enrollment uses an independently obtained public leaf,
+First native TLS enrollment uses an independently obtained public leaf,
 explicit fingerprint confirmation, time validity and IP SAN checks, standard
 certificate/hostname verification, and an exact leaf check before HTTP/auth.
 Private per-origin trust binds the authenticated target identity across restart;
 it supplies no OS/browser CA, network TOFU or automatic certificate rotation.
+On the pinned Python 3.12 runtime, the confirmed exact leaf is an explicit
+partial-chain trust anchor, including a CA-issued leaf without importing its
+issuer. CERT_REQUIRED, hostname/time validation and the exact peer hash before
+HTTP/auth remain enforced. A TLS-valid sibling is still refused. This desktop
+result does not prove the router's CrazeDNS HTTPS upstream trust.
 
-That source work is pending integration. Its Windows artifact correction must
-materialize raw committed Git blobs with replacement refs disabled, preserve
-committed bytes and existing archive mode rules, and reject tracked drift.
-Runtime, seed and package
-verifiers must keep exact byte/hash checks: line-ending normalization is not
-a verifier compatibility path. A build proof cannot supply release authority
+GUI/seed builders now materialize raw committed Git blobs with replacement
+refs disabled, preserve exact target delivery bytes and existing archive mode
+rules, and reject tracked drift. Runtime/bootstrap/lock bytes are independent
+of a clean Windows checkout's CRLF conversion. Runtime, seed and package
+verifiers retain exact byte/hash checks; no line-ending normalization is added
+to consumers. A build proof cannot supply release authority
 or exact per-operation hardware acceptance. See the
 [source reconciliation](../reviews/continuation-source.md).

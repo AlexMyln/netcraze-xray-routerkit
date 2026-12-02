@@ -458,6 +458,9 @@ explicit origin/fingerprint confirmation, time/IP-SAN and ordinary certificate/
 hostname verification, exact peer leaf before HTTP/auth, and private
 authenticated-target identity binding. Keep trust per origin; no network TOFU,
 OS/browser root installation, automatic rotation or address rebinding.
+On the pinned desktop Python 3.12 runtime, the explicitly confirmed exact leaf
+may anchor a partial chain, including a CA-issued leaf without importing its
+issuer; CERT_REQUIRED, hostname/time checks and exact peer hash stay mandatory.
 This does not establish final panel browser trust or seed/runtime authority.
 
 Build source must use raw committed Git blobs with replacement refs disabled,
@@ -480,8 +483,9 @@ Unknown outcomes prohibit replay. Actual target phase instrumentation, isolated
 hardware/USB/power-loss/client/boot evidence and reviewed acceptance remain
 required; no synthetic receipt may populate the hardware ledger.
 
-PR68 integration status is tracked in the
-[dated source reconciliation](docs/reviews/continuation-source.md). The remote
-request/plan source does not implement native remote access;
-these invariants do not advertise pending desktop work as merged. Production
+The [dated source reconciliation](docs/reviews/continuation-source.md) separates
+these merged source contracts from remaining provisioning and hardware gates.
+Desktop CA-issued leaf trust does not prove native CrazeDNS upstream trust,
+remote request/planning does not implement native remote access, and the
+source-only process lab does not supply target fault instrumentation. Production
 provisioning, channel/package/release and roadmap item 7 remain outside this work.

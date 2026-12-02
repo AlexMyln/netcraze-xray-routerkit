@@ -111,9 +111,9 @@ Target instrumentation, transport, произвольные PID/command, под�
 router USB durability и boot/traffic acceptance не предоставляются. Current
 hardware cells и production trust/channel/release остаются открытыми.
 
-## Pending desktop continuation и build invariant
+## Desktop storage, native TLS и committed builds
 
-PR #68 предлагает immutable reviewed disk/partition/UUID plan для неиспользуемого
+[Слитый native continuation](native-seed.ru.md) (PR #68) реализует immutable reviewed disk/partition/UUID plan для неиспользуемого
 auto-mounted USB: отдельная подписанная per-operation storage-unmount acceptance,
 write-ahead receipt, read-back и доказанный завершённый unmount до initialization.
 Unknown/no-op/partial outcome не разрешает replay. Existing OPKG, in-use storage
@@ -124,10 +124,15 @@ Unknown/no-op/partial outcome не разрешает replay. Existing OPKG, in-
 certificate/hostname verification и точную проверку leaf до HTTP/auth.
 Private per-origin trust связывает authenticated target identity между
 перезапусками; OS/browser CA, network TOFU и автоматической ротации нет.
+В pinned Python 3.12 подтверждённый точный leaf служит явным partial-chain trust
+anchor, включая CA-issued leaf без импорта issuer. CERT_REQUIRED, hostname/time
+validation и точный peer hash до HTTP/auth сохраняются. TLS-valid sibling также
+отклоняется. Этот desktop результат не доказывает CrazeDNS HTTPS upstream trust
+самого роутера.
 
-Этот source ожидает интеграции. Исправление Windows artifact должно получать
-raw committed Git blobs с отключёнными replacement refs, сохранять committed
-bytes и существующие archive mode rules и отклонять tracked drift. Runtime/seed/package verifiers сохраняют
-точные byte/hash checks: нормализация переводов строк не является verifier
-compatibility path. Build proof не предоставляет release authority или точную
+GUI/seed builders получают raw committed Git blobs с отключёнными replacement
+refs, сохраняют точные target delivery bytes и существующие archive mode rules
+и отклоняют tracked drift. Runtime/bootstrap/lock bytes не зависят от CRLF
+conversion чистого Windows checkout. Runtime/seed/package verifiers сохраняют
+точные byte/hash checks; consumers не нормализуют переводы строк. Build proof не предоставляет release authority или точную
 per-operation hardware acceptance. См. [сверку source](../reviews/continuation-source.ru.md).
