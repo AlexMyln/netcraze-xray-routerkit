@@ -228,6 +228,174 @@ class ScopedTlsTests(unittest.TestCase):
         self.assertEqual(wire.cookie, '')
 
 
+class IssuedLeafTlsTests(unittest.TestCase):
+    """Real product TLS over loopback; no product test transport switch."""
+    def setUp(self):
+        import datetime
+        from pathlib import Path
+        import tempfile
+        from .test_native_install import x509, rsa, hashes, serialization, NameOID
+        if x509 is None:
+            self.skipTest('desktop pinned cryptography dependency')
+        self.x509, self.rsa, self.hashes, self.serialization, self.NameOID = x509, rsa, hashes, serialization, NameOID
+        self.now = datetime.datetime.now(datetime.timezone.utc)
+        self.tmp = tempfile.TemporaryDirectory(prefix='routerkit-issued-leaf-')
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.events = []
+        self.issuer_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self.issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Synthetic issuer')])
+        self.ca = (x509.CertificateBuilder().subject_name(self.issuer).issuer_name(self.issuer)
+            .public_key(self.issuer_key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(self.now - datetime.timedelta(days=1))
+            .not_valid_after(self.now + datetime.timedelta(days=1))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .sign(self.issuer_key, hashes.SHA256()))
+
+    def leaf(self, *, host='192.168.1.1', expired=False):
+        import datetime
+        import ipaddress
+        x509 = self.x509
+        key = self.rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(self.NameOID.COMMON_NAME, 'Synthetic issued leaf')])
+        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(self.issuer).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(self.now - datetime.timedelta(hours=2))
+            .not_valid_after(self.now + datetime.timedelta(hours=-1 if expired else 1))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(host))]), critical=False)
+            .sign(self.issuer_key, self.hashes.SHA256()))
+        return cert, key
+
+    def server(self, cert, key):
+        from routerkit_installer.native_tls import Certificate
+        path = self.root / ('server-' + str(cert.serial_number))
+        cert_path, key_path = path.with_suffix('.crt'), path.with_suffix('.key')
+        cert_path.write_bytes(cert.public_bytes(self.serialization.Encoding.PEM))
+        key_path.write_bytes(key.private_bytes(self.serialization.Encoding.PEM, self.serialization.PrivateFormat.PKCS8,
+                                             self.serialization.NoEncryption()))
+        key_path.chmod(0o600)
+        test = self
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+            def reply(self, status, value, headers=None):
+                body = json.dumps(value).encode()
+                self.send_response(status)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                for k, v in (headers or {}).items():
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+            def do_GET(self):
+                test.events.append(('GET', self.path))
+                if self.path == '/auth':
+                    return self.reply(401, {}, {'X-NDM-Realm': 'Synthetic issuer', 'X-NDM-Challenge': 'a' * 32,
+                        'Set-Cookie': 'synthetic=session; Path=/; HttpOnly'})
+                self.reply(200, {'model': 'SYNTHETIC-ISSUED-LEAF'})
+            def do_POST(self):
+                test.events.append(('POST', self.path))
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                expected = auth_response(USER, SECRET, 'Synthetic issuer', 'a' * 32)
+                test.assertEqual(body, {'login': USER, 'password': expected})
+                self.reply(200, {})
+        class Server(ThreadingHTTPServer):
+            def handle_error(self, *_):
+                pass  # Expected failed client handshakes contain no HTTP request.
+        server = Server(('127.0.0.1', 0), Handler)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert_path, key_path)  # Only the issued leaf, no issuer chain.
+        server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        def close():
+            server.shutdown()
+            server.server_close()
+            thread.join(5)
+        self.addCleanup(close)
+        return server
+
+    def native_login(self, server, wire):
+        import socket
+        from unittest.mock import patch
+        connect = socket.create_connection
+        def loopback_only(destination, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+            self.assertEqual(destination, ('192.168.1.1', server.server_port))
+            return connect(('127.0.0.1', server.server_port), timeout, source_address)
+        # Only the TCP dial is redirected in this test; product origin, SNI/IP
+        # validation, TLS context, authentication and leaf pin stay unchanged.
+        with patch('socket.create_connection', side_effect=loopback_only):
+            wire.login(USER, SECRET)
+
+    def certificate(self, cert, server, host='192.168.1.1'):
+        from routerkit_installer.native_tls import Certificate
+        return Certificate.parse('https://' + host + ':' + str(server.server_port),
+                                 cert.public_bytes(self.serialization.Encoding.PEM))
+
+    def test_ca_issued_leaf_only_anchor_authenticates_with_normal_tls(self):
+        cert, key = self.leaf()
+        self.assertNotEqual(cert.issuer, cert.subject)
+        server = self.server(cert, key)
+        selected = self.certificate(cert, server)
+        wire = Native(selected.origin, certificate=selected)
+        self.assertEqual(wire.context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(wire.context.check_hostname)
+        self.assertEqual(wire.context.cert_store_stats()['x509'], 1)
+        self.assertEqual(wire.context.get_ca_certs(), [])
+        self.native_login(server, wire)
+        self.assertTrue(wire.authenticated)
+        self.assertEqual(self.events, [('GET', '/auth'), ('POST', '/auth')])
+        self.assertEqual(wire.certificate_sha256, selected.sha256)
+
+    def test_wrong_issued_leaf_and_valid_ca_chain_never_send_auth(self):
+        selected_cert, _ = self.leaf()
+        other_cert, other_key = self.leaf()
+        server = self.server(other_cert, other_key)
+        selected = self.certificate(selected_cert, server)
+        for add_issuer in (False, True):
+            wire = Native(selected.origin, certificate=selected)
+            if add_issuer:
+                # Even a TLS-valid sibling under a trusted issuer must fail the
+                # exact leaf pin before any HTTP/auth. No system trust changes.
+                wire.context.load_verify_locations(cadata=self.ca.public_bytes(self.serialization.Encoding.PEM).decode())
+            code = 'TLS_ENROLLMENT_CERTIFICATE_CHANGED' if add_issuer else 'TLS_CERTIFICATE_VERIFICATION_FAILED'
+            with self.subTest(issuer=add_issuer), self.assertRaisesRegex(InstallError, code):
+                self.native_login(server, wire)
+            self.assertFalse(wire.authenticated)
+            self.assertEqual(self.events, [])
+
+    def test_leaf_anchor_keeps_real_hostname_validation(self):
+        import socket
+        cert, key = self.leaf(host='192.168.1.2')
+        server = self.server(cert, key)
+        selected = self.certificate(cert, server, host='192.168.1.2')
+        with socket.create_connection(('127.0.0.1', server.server_port), timeout=3) as tcp:
+            with self.assertRaises(ssl.SSLCertVerificationError) as error:
+                selected.context().wrap_socket(tcp, server_hostname='192.168.1.1')
+        self.assertEqual(error.exception.verify_code, 64)  # OpenSSL IP address mismatch.
+        self.assertEqual(self.events, [])
+
+    def test_expired_leaf_fails_precheck_and_real_openssl_handshake(self):
+        import datetime
+        import socket
+        from unittest.mock import patch
+        cert, key = self.leaf(expired=True)
+        server = self.server(cert, key)
+        with self.assertRaisesRegex(InstallError, 'TLS_CERTIFICATE_EXPIRED'):
+            self.certificate(cert, server)
+        # Model a context created while valid. OpenSSL still uses the real clock
+        # and must reject this expired anchor at the later TLS handshake.
+        with patch('routerkit_installer.native_tls.datetime') as clock:
+            clock.now.return_value = self.now - datetime.timedelta(minutes=90)
+            context = self.certificate(cert, server).context()
+        with socket.create_connection(('127.0.0.1', server.server_port), timeout=3) as tcp:
+            with self.assertRaises(ssl.SSLCertVerificationError) as error:
+                context.wrap_socket(tcp, server_hostname='192.168.1.1')
+        self.assertEqual(error.exception.verify_code, 10)  # OpenSSL expired certificate.
+        self.assertEqual(self.events, [])
+
+
 
 if __name__ == "__main__":
     unittest.main()

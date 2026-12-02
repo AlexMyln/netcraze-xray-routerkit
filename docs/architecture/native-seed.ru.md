@@ -197,7 +197,13 @@ Out-of-band native certificate с правильным IP SAN остаётся �
 первого доверия; такой endpoint здесь не выдуман. Простое скачивание неизвестного
 server certificate или HTTP-диагностика не устанавливают доверие.
 [Контракт Python TLS](https://docs.python.org/3.12/library/ssl.html#ssl.create_default_context)
-описывает сохранённую стандартную validation. Доверие приложения не устанавливает
+описывает сохранённую стандартную validation. На pinned desktop Python 3.12
+`VERIFY_X509_PARTIAL_CHAIN` делает явно подтверждённый exact leaf trust anchor,
+включая CA-issued non-self-signed leaf, без импорта issuer. `CERT_REQUIRED`,
+hostname/time checks и обязательный peer SHA до HTTP/auth сохраняются. Настоящие
+локальные TLS regressions проверяют positive handshake, другой leaf, TLS-valid
+sibling при доверенном issuer, несовпадение IP и истёкший leaf. Этот desktop
+OpenSSL результат не доказывает native CrazeDNS upstream certificate acceptance. Доверие приложения не устанавливает
 browser trust к финальной панели; authenticated fingerprint и явный browser
 handoff остаются отдельными. У remote HTTPS/CrazeDNS отдельный owner.
 Public GUI остаётся diagnostic до настоящего release provisioning и exact real

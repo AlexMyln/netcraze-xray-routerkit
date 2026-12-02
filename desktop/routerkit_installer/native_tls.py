@@ -79,7 +79,11 @@ class Certificate:
         # Recheck time and origin binding on each fresh connection/process.
         checked = self.parse(self.origin, self.pem.encode())
         require(checked == self, 'TLS_CERTIFICATE_INVALID')
-        return ssl.create_default_context(cadata=self.pem)
+        context = ssl.create_default_context(cadata=self.pem)
+        # Explicit OOB trust anchors this exact leaf even when its issuer is not
+        # imported. Native also requires its peer SHA before any HTTP/auth bytes.
+        context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+        return context
 
 
 class Trust:

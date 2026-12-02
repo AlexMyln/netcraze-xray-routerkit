@@ -218,7 +218,14 @@ describes a human certificate installation, not an authenticated programmatic
 first-enrollment endpoint; no such endpoint is invented here. Merely downloading
 an unknown server certificate or using HTTP diagnostics cannot establish trust.
 The [Python TLS contract](https://docs.python.org/3.12/library/ssl.html#ssl.create_default_context)
-explains the standard validation retained by this adapter. This trust does not
+explains the standard validation retained by this adapter. On the pinned desktop
+Python 3.12 runtime, `VERIFY_X509_PARTIAL_CHAIN` makes the explicitly confirmed
+exact leaf a trust anchor, including a CA-issued non-self-signed leaf, without
+importing its issuer. `CERT_REQUIRED`, hostname/time checks and the mandatory
+peer SHA check before HTTP/auth remain intact. Real local TLS regressions cover
+that positive handshake, wrong leaf, a TLS-valid sibling under a trusted issuer,
+IP mismatch and expired leaf. This desktop OpenSSL result does not establish
+native CrazeDNS upstream certificate acceptance. This trust does not
 establish browser trust for the final panel; its authenticated fingerprint and
 explicit browser handoff remain separate. Remote HTTPS/CrazeDNS has its own owner.
 Public GUI stays diagnostic until genuine release provisioning and exact real
