@@ -26,7 +26,9 @@ test budget while another synthetic window repeated host PowerShell gateway
 discovery. Synthetic GUI fixtures now use a fixed empty address hint; they
 already supply explicit test-router addresses. The real packaged-window smoke
 still executes ordinary OS discovery. No product code, target guard or timeout
-was relaxed.
+was changed. A subsequent slower Windows run again reached the aggregate timer
+while making progress. The 180-second diagnostic watchdog now resets for each
+test; the workflow's existing five-minute complete-step limit is unchanged.
 
 Final owning tests and exact-head/main CI are linked on the PR. Frozen control-v1,
 the historical platform manifest and existing runtime/native write gates remain
