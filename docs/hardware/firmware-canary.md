@@ -29,6 +29,13 @@ gate and existing owning CLI references. It executes nothing and writes no recei
 CLI help and source own arguments; command lists are stage references, not an
 unattended script to execute from top to bottom.
 
+The packet's `evidence` identifies the dated source revision and Xray pin;
+`matches_reviewed_revision=false` keeps a newer runtime unreviewed. Never substitute
+the snapshot's old SHA for the installed runtime or downgrade a device to satisfy
+the ledger. Review the new runtime evidence separately before promoting a hardware
+result. CLI use requires the pinned repository objects in a full Git checkout;
+missing or changed evidence is an error, not a current-file fallback.
+
 To reproduce public-source extraction, capture an exact official page without
 credentials into a private file, then use:
 

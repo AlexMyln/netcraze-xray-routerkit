@@ -13,14 +13,19 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 from urllib.parse import urlsplit
 
 SCHEMA = "routerkit.firmware-compatibility.v1"
 DEFAULT = Path(__file__).resolve().parents[1] / "hardware/routerkit-firmware-compatibility.v1.json"
+ROOT = DEFAULT.parents[1]
+REPOSITORY_KINDS = {"historical_record", "synthetic_run", "source_contract", "hardware_record"}
 OPS = ("bootstrap_install", "json_profiles", "subscription", "native_policy",
        "panel_lan", "package_update", "reboot", "panel_remote")
 CHANNELS = {"main", "preview", "dev", "lts-4.3"}
+NATIVE_IDENTITY = ('NC-3812', '5.1.5', '5.01.C.5.0-0')
+NATIVE_CONTRACT = 'nc3812-netcrazeos-5.1.5'
 HASH = re.compile(r"[0-9a-f]{64}\Z")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 MODEL = re.compile(r"(?:NC|NAP|NS|NPA)-[0-9]{3,5}[A-Z]?\Z")
@@ -57,7 +62,7 @@ def date(value):
 
 def identifier(value, pattern, label, nullable=False):
     require((nullable and value is None) or
-            (isinstance(value, str) and pattern.fullmatch(value) is not None), label)
+            (isinstance(value, str) and len(value) <= 240 and pattern.fullmatch(value) is not None), label)
 
 
 def unique(items, field):
@@ -75,7 +80,8 @@ def load(path=DEFAULT):
             require(k not in d, "duplicate JSON key")
             d[k] = v
         return d
-    raw = Path(path).read_bytes()
+    with Path(path).open('rb') as stream:
+        raw = stream.read(2 * 1024 * 1024 + 1)
     require(len(raw) <= 2 * 1024 * 1024, "manifest too large")
     try:
         data = json.loads(raw, object_pairs_hook=pairs)
@@ -98,7 +104,8 @@ def validate(data):
     sources = unique(data["sources"], "id")
     models = unique(data["models"], "model")
     for s in sources.values():
-        keys(s, "id kind location retrieved_at sha256 models channel facts", "source")
+        keys(s, "id kind location retrieved_at sha256 models channel facts" +
+             (" revision" if s.get("kind") in REPOSITORY_KINDS else ""), "source")
         require(s["kind"] in KINDS and date(s["retrieved_at"]) <= as_of, "source kind/date")
         identifier(s["sha256"], HASH, "source hash")
         require(isinstance(s["models"], list) and len(set(s["models"])) == len(s["models"]) and set(s["models"]) <= set(models), "source scope")
@@ -114,7 +121,10 @@ def validate(data):
                     require(fact[1] is None or date(fact[1]) <= as_of, "source release date")
         loc = s["location"]
         require(isinstance(loc, str), "source location")
-        if s["kind"] in {"historical_record", "source_contract", "hardware_record", "synthetic_run"}:
+        if s["kind"] in REPOSITORY_KINDS:
+            identifier(s['revision'], COMMIT, 'evidence revision')
+            if s['kind'] in {'source_contract', 'synthetic_run'}:
+                require(s['revision'] == data['routerkit_revision'], 'runtime evidence revision mismatch')
             require(re.fullmatch(r"(?:docs|scripts|tests|hardware)/[A-Za-z0-9_./-]+", loc) is not None
                     and ".." not in loc.split("/"), "repository source path")
         else:
@@ -205,9 +215,14 @@ def validate(data):
         for k in ("requirements", "acceptance", "commands"):
             require(isinstance(op[k], list) and op[k] and all(isinstance(x, str) and x for x in op[k]), "operation packet")
         require(op["implementation_gate"] in {"implemented_needs_canary", "exact_native_contract_only", "capability_handoff"}, "implementation gate")
+        if op['operation'] == 'native_policy':
+            require(op['implementation_gate'] != 'implemented_needs_canary', 'native contract gate required')
+        if op['operation'] == 'panel_remote':
+            require(op['implementation_gate'] == 'capability_handoff', 'remote implementation unavailable')
     for kind in ("historical", "hardware"):
         for h in data[kind]:
-            keys(h, "model channel display_version exact_build routerkit_revision xray_version observed_at source operations limitations", "hardware evidence")
+            keys(h, "model channel display_version exact_build routerkit_revision xray_version observed_at source operations limitations" +
+                 (" xray_archive_sha256" if kind == 'hardware' else ""), "hardware evidence")
             require(h["model"] in models and (h["channel"] in CHANNELS or (kind == "historical" and h["channel"] is None)), "hardware model/channel")
             identifier(h["display_version"], DISPLAY, "hardware display", nullable=kind == "historical")
             identifier(h["exact_build"], BUILD, "hardware build")
@@ -218,8 +233,16 @@ def validate(data):
             ref(h["source"], {"historical_record" if kind == "historical" else "hardware_record"}, h["model"])
             if kind == "hardware":
                 require(models[h["model"]]["classification"] == "source_reviewed_candidate", "excluded hardware promotion")
+                require(firmware_in_scope(h['channel'], h['display_version']), 'hardware firmware outside reviewed scope')
                 require(h["routerkit_revision"] == data["routerkit_revision"] and
                         h["xray_version"] == data["xray"]["version"], "stale hardware cannot validate current runtime")
+                require(h['xray_archive_sha256'] == data['xray']['archive_sha256'], 'hardware Xray pin mismatch')
+                require(all(operations[name]['implementation_gate'] != 'capability_handoff' for name in h['operations']),
+                        'hardware implementation unavailable')
+                for name in h['operations']:
+                    if operations[name]['implementation_gate'] == 'exact_native_contract_only':
+                        require(name == 'native_policy' and tuple(h[k] for k in ('model', 'display_version', 'exact_build'))
+                                == NATIVE_IDENTITY, 'hardware exact contract unavailable')
                 record = ref(h["source"], {"hardware_record"}, h["model"], h["channel"])
                 require(record["facts"] == {k: v for k, v in h.items() if k != "source"}, "hardware source fact mismatch")
     for s in data["synthetic"]:
@@ -229,6 +252,46 @@ def validate(data):
                 and s["result"] == "synthetic_tested" and set(s["operations"]) <= set(OPS), "synthetic firmware promotion")
     require(isinstance(data["limitations"], list) and data["limitations"], "ledger limits")
     return data
+
+
+def repository_blob(repository, revision, location, maximum=4 * 1024 * 1024):
+    """Read immutable Git data, never import or execute the recorded source."""
+    identifier(revision, COMMIT, 'evidence revision')
+    spec = revision + ':' + location
+    command = ['git', '--no-replace-objects', '-C', str(repository), 'cat-file']
+    try:
+        result = subprocess.run(command + ['--batch-check'], input=(spec + '\n').encode(),
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+        fields = result.stdout.split()
+        require(result.returncode == 0 and len(fields) == 3 and fields[1] == b'blob'
+                and fields[2].isdigit() and int(fields[2]) <= maximum, 'repository evidence unavailable or too large')
+        result = subprocess.run(command + ['blob', spec], stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=10)
+        require(result.returncode == 0 and len(result.stdout) == int(fields[2]), 'repository evidence unavailable')
+        return result.stdout
+    except (OSError, subprocess.SubprocessError):
+        raise EvidenceError('repository evidence unavailable') from None
+
+
+def verify_repository(data, repository=ROOT):
+    """Resolve each pinned evidence revision, independently of the current checkout."""
+    for source in data['sources']:
+        if source['kind'] in REPOSITORY_KINDS:
+            blob = repository_blob(repository, source['revision'], source['location'])
+            require(hashlib.sha256(blob).hexdigest() == source['sha256'], 'repository evidence hash mismatch')
+    try:
+        pin = json.loads(repository_blob(repository, data['routerkit_revision'], 'manifests/xray-artifacts.json', 16384))
+        require(pin['upstream']['release_tag'] == 'v' + data['xray']['version']
+                and pin['artifacts']['linux-arm64']['sha256'] == data['xray']['archive_sha256'], 'reviewed Xray pin mismatch')
+    except (ValueError, KeyError, TypeError):
+        raise EvidenceError('reviewed Xray pin mismatch') from None
+
+
+def firmware_in_scope(channel, display_version):
+    numeric, _, suffix = display_version.partition(' ')
+    version = tuple(int(p) for p in numeric.split('.'))
+    version += (0,) * (4 - len(version))
+    return channel != 'lts-4.3' and (version > (5, 1, 5, 0) or version == (5, 1, 5, 0) and not suffix)
 
 
 def parse_filename(filename, model):
@@ -289,13 +352,15 @@ def parse_archive(text, model, branch):
 
 
 def parse_notes(text, model, channel):
+    identifier(model, MODEL, 'model')
     require(channel in {"main", "preview", "dev"}, "notes channel")
     p = PublicHTML(); p.feed(text)
     expected = {"main": "Main", "preview": "Preview", "dev": "Development"}[channel] + " Channel"
     titles = [h for h, _ in p.headings if "release notes for" in h]
     require(len(titles) == 1 and ("(" + model + ")") in titles[0] and expected in titles[0], "notes model/channel mismatch")
     versions = []
-    events = [(h, i) for h, i in p.headings if h.startswith("NDMS ") and DISPLAY.fullmatch(h[5:])]
+    events = [(h, i) for h, i in p.headings if h.startswith('NDMS') and h not in titles]
+    require(all(h.startswith('NDMS ') and DISPLAY.fullmatch(h[5:]) is not None for h, _ in events), 'unknown release heading')
     for position, (h, i) in enumerate(events):
         end = events[position + 1][1] if position + 1 < len(events) else len(p.dates)
         require(end - i in {0, 1}, "ambiguous release dates")
@@ -329,6 +394,9 @@ def query(data, model, channel, display_version, exact_build, revision, operatio
     if revision != data["routerkit_revision"]:
         result["reason"] = "RouterKit revision is outside this dated review"
         return result
+    if not firmware_in_scope(channel, display_version):
+        result.update(status='unsupported_firmware_scope', reason='Dated review starts at NetcrazeOS 5.1.5')
+        return result
     matches = [x for x in data["archives"] if all(x[k] == result[k] for k in
                ("model", "channel", "display_version", "exact_build"))]
     if matches:
@@ -344,15 +412,19 @@ def query(data, model, channel, display_version, exact_build, revision, operatio
     op = next(x for x in data["operations"] if x["operation"] == operation)
     result["implementation_gate"] = op["implementation_gate"]
     if operation == "native_policy":
-        result["native_contract"] = "nc3812-netcrazeos-5.1.5" if (model, display_version, exact_build) == ("NC-3812", "5.1.5", "5.01.C.5.0-0") else "unsupported_exact_contract_needs_review"
-    if operation == "panel_remote":
+        result["native_contract"] = NATIVE_CONTRACT if (model, display_version, exact_build) == NATIVE_IDENTITY else "unsupported_exact_contract_needs_review"
+    if op['implementation_gate'] == 'capability_handoff':
         result["status"] = "unsupported_capability_handoff"
+    elif op['implementation_gate'] == 'exact_native_contract_only' and operation != 'native_policy':
+        result['status'] = 'unsupported_exact_contract_needs_review'
     return result
 
 
 def packet(data, identity):
     checks = [query(data, operation=op, **identity) for op in OPS]
     return {"schema": "routerkit.firmware-canary-packet.v1", "identity": identity,
+            "evidence": {"as_of": data['as_of'], "routerkit_revision": data['routerkit_revision'], "xray": data['xray']},
+            "matches_reviewed_revision": identity['revision'] == data['routerkit_revision'],
             "authorization": "No router, firmware, USB, cloud or client write is authorized by this packet",
             "read_only_first": ["Confirm vendor model/channel/display version/exact build from the target, not its filename alone",
                                 "Record root/arm64, intended external USB EXT4 /opt and trusted opkg through existing preflight",
@@ -386,12 +458,14 @@ def main(argv=None):
     a = p.parse_args(argv)
     try:
         if a.mode.startswith("import-"):
-            b = a.html_file.read_bytes()
+            with a.html_file.open('rb') as stream:
+                b = stream.read(3 * 1024 * 1024 + 1)
             require(len(b) <= 3 * 1024 * 1024, "HTML too large")
             rows = parse_notes(b.decode(), a.model, a.channel) if a.mode == "import-notes" else parse_archive(b.decode(), a.model, a.branch)
             result = {"sha256": hashlib.sha256(b).hexdigest(), "records": rows}
         else:
             data = load(a.manifest)
+            verify_repository(data)
             if a.mode == "validate": result = {"schema": SCHEMA, "result": "valid", "models": len(data["models"]), "hardware_validated": len(data["hardware"])}
             else:
                 identity = {k: getattr(a, k) for k in ("model", "channel", "display_version", "exact_build")}
@@ -400,11 +474,15 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if a.mode == "query":
             if (result["hardware"] != "currently_hardware_validated"
-                    or result["status"] in {"unsupported_firmware_scope", "unsupported_capability_handoff"}
+                    or result["status"] in {"unsupported_firmware_scope", "unsupported_capability_handoff", "unsupported_exact_contract_needs_review"}
                     or result.get("native_contract") == "unsupported_exact_contract_needs_review"):
                 return 4
         return 0
-    except (EvidenceError, OSError, UnicodeError, TypeError, KeyError):
+    except EvidenceError as error:
+        # EvidenceError messages are fixed code-owned markers, never input values.
+        print('firmware evidence: ' + str(error), file=sys.stderr)
+        return 1
+    except (OSError, UnicodeError, TypeError, KeyError, ValueError, RecursionError):
         print("firmware evidence: invalid input or unsupported ledger", file=sys.stderr)
         return 1
 

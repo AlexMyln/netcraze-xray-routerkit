@@ -41,6 +41,25 @@ do not silently overwrite this dated snapshot. Raw source captures are not relea
 artifacts. Missing source facts remain unknown. Source hashes provide reproducible
 provenance, not vendor firmware authenticity or authority to install an image.
 
+The CLI's `validate`, `query` and `packet` also read pinned Git blobs and check
+repository evidence hashes and the Xray archive pin at the reviewed runtime
+commit. Use a full Git checkout; missing objects fail closed, without a network
+fetch or fallback to current working files. Repository sources carry their own
+`revision`: a later hardware report's publication commit is separate from the
+runtime commit it tests. Current hardware records must also bind
+`xray_archive_sha256`; historical unknowns stay unknown.
+
+This remains a 2026-12-01 snapshot of runtime `137b4a8`, predating desktop item
+6.1. Merging newer source does not extend that evidence to the new revision.
+The packet includes its evidence date/revision/pin and an explicit revision-match
+flag. Unknown release headings stop extraction rather than retaining an older
+"current" version. Firmware below 5.1.5 remains outside scope regardless of the
+channel label; every operation respects an unresolved capability/contract gate.
+
+The [independent PR #64 review](../reviews/firmware-matrix-6.md) records the
+corrections and their regression evidence. Current hardware acceptance is still
+empty; neither a schema-valid row nor a generated packet proves a hardware run.
+
 ## Candidate hardware and active tracks
 
 All nine have documented external storage/EXT4/OPKG and a model-specific AArch64

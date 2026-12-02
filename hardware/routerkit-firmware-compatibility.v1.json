@@ -2916,7 +2916,8 @@
         "NC-4210"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "contract-json_profiles",
@@ -2936,7 +2937,8 @@
         "NC-4210"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "contract-subscription",
@@ -2956,7 +2958,8 @@
         "NC-4210"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "contract-native_policy",
@@ -2976,7 +2979,8 @@
         "NC-4210"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "contract-panel_lan",
@@ -2996,7 +3000,8 @@
         "NC-4210"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "contract-package_update",
@@ -3016,7 +3021,8 @@
         "NC-4210"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "contract-reboot",
@@ -3036,7 +3042,8 @@
         "NC-4210"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "contract-panel_remote",
@@ -3056,7 +3063,8 @@
         "NC-4210"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "hardware-20260909",
@@ -3068,7 +3076,8 @@
         "NC-3812"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "hardware-20261031",
@@ -3080,7 +3089,8 @@
         "NC-3812"
       ],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "synthetic-test_routerkit_profile_source",
@@ -3090,7 +3100,8 @@
       "sha256": "b09ce7c16f04df23c1b3fa2a7ff0bbe5765e497418f3161f2d7305b25652a49a",
       "models": [],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "synthetic-test_routerkit_install",
@@ -3100,7 +3111,8 @@
       "sha256": "a80ccec31c1538f644d85d4ea99cb525c1c23088771be93cc9c90b57133e43d8",
       "models": [],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "synthetic-test_routerkit_subscription",
@@ -3110,7 +3122,8 @@
       "sha256": "33f297553df0ef68ed5201b7b2340af7b9b8d86f33d1d37b0896f6adf5faf051",
       "models": [],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "synthetic-test_routerkit_netcraze_external",
@@ -3120,7 +3133,8 @@
       "sha256": "a53a7b9727586ee0c682916c6df9cfa00569fb0bb653762463709761497c081b",
       "models": [],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "synthetic-test_routerkit_panel_lifecycle",
@@ -3130,7 +3144,8 @@
       "sha256": "3925cf24193d11196b30ea5714536af51686739864af4c13e5536958e968237c",
       "models": [],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "synthetic-test_routerkit_update",
@@ -3140,7 +3155,8 @@
       "sha256": "1514ce398e5f07f43651dd2e1055171f677c753640f4f3e1a8eed6fbd1886275",
       "models": [],
       "channel": null,
-      "facts": []
+      "facts": [],
+      "revision": "137b4a80acfab48b7ce9687633980ef14f15f96f"
     },
     {
       "id": "nc3812-cli-5.1",
