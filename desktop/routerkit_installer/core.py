@@ -85,6 +85,7 @@ class Installer:
             binding = disk_binding(discovered, disk_id)
             require(disk_binding(current, disk_id) == binding and current == discovered, "TARGET_CHANGED_BEFORE_CONFIRMATION")
             disk = next(d for d in current["disks"] if d["id"] == disk_id)
+            require(not disk['mounted'] or storage_plan is not None, 'STORAGE_CONFIRMATION_REQUIRED')
             current_plan = self.storage_plan(current, disk_id)
             require(storage_plan is None or storage_plan == current_plan, 'CONFIRMED_USB_PLAN_CHANGED')
             require(not disk['mounted'] or current_plan is not None, 'MOUNTED_STORAGE_HANDOFF')

@@ -37,7 +37,8 @@ def main():
         core = Installer(transport, store)
         if store.read() is None:
             discovered = core.discover()
-            core.confirm(discovered, 'Media0', erase=True, components_reboot=True)
+            core.confirm(discovered, 'Media0', erase=True, components_reboot=True,
+                         storage_plan=core.storage_plan(discovered, 'Media0'))
         source = Source()
         candidate = source.inspect('json', value['source'])
         selected = source.selected(candidate['candidate_id'], [1, 2])

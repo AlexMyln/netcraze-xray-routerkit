@@ -42,7 +42,7 @@ class NativeStageTests(unittest.TestCase):
 
     def confirm(self, engine):
         value = engine.discover()
-        engine.confirm(value, 'Media0', erase=True, components_reboot=True)
+        engine.confirm(value, 'Media0', erase=True, components_reboot=True, storage_plan=engine.storage_plan(value, 'Media0'))
 
     def test_vertical_native_seed_path_runs_common_worker_and_tls_panel_handoff(self):
         core = self.engine()
@@ -86,6 +86,21 @@ class NativeStageTests(unittest.TestCase):
         self.assertEqual(self.lab.mutations.count('storage-unmount'), 1)
         self.assertEqual(self.lab.mutations.count('format'), 1)
         self.assertEqual(self.lab.media['Media1']['partition'], {})
+
+    def test_mounted_confirmation_requires_displayed_plan_and_rejects_stale_uuid(self):
+        self.mounted_usb()
+        core = self.engine()
+        value = core.discover()
+        with self.assertRaisesRegex(InstallError, 'STORAGE_CONFIRMATION_REQUIRED'):
+            core.confirm(value, 'Media0', erase=True, components_reboot=True)
+        self.assertIsNone(core.store.read())
+        plan = core.storage_plan(value, 'Media0')
+        self.lab.media['Media0']['partition']['Partition1']['uuid'] = 'REPLACED'
+        self.assertEqual(core.discover(), value)  # flat snapshot still identical
+        with self.assertRaisesRegex(InstallError, 'CONFIRMED_USB_PLAN_CHANGED'):
+            core.confirm(value, 'Media0', erase=True, components_reboot=True, storage_plan=plan)
+        self.assertIsNone(core.store.read())
+        self.assertEqual(self.lab.mutations, [])
 
     def test_private_receipt_digest_binds_partition_plan(self):
         self.mounted_usb()

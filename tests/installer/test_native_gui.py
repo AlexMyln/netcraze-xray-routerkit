@@ -206,9 +206,48 @@ class NativeGuiTests(unittest.TestCase):
         self.assertIsNone(self.window.tls_trust.store.read()['identity'])
         self.assertNotIn(SECRET, self.window.tls_trust.store.path('receipt.json').read_text())
 
+    def test_uppercase_https_reuses_saved_leaf_pin_and_authenticated_identity(self):
+        from .test_native_install import NativeInstallTests, VERSION, IDENTIFICATION, TARGET
+        from routerkit_installer.native import Native
+        from routerkit_installer.native_tls import Certificate
+        from routerkit_installer.errors import InstallError
+        from unittest.mock import Mock
+        fixture = NativeInstallTests('test_scoped_leaf_pin_is_checked_before_any_auth_or_native_request')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        cert = Certificate.read('https://192.168.1.1', Path(fixture.tmp.name) / 'test.crt')
+        self.window.tls_trust.enroll(cert, confirmed=True)
+        made = []
+        def factory(endpoint, **kwargs):
+            wire = Native(endpoint, **kwargs)
+            wire.login = lambda *_: setattr(wire, 'authenticated', True)
+            wire.read = lambda kind: VERSION if kind == 'version' else IDENTIFICATION
+            made.append((endpoint, wire))
+            return wire
+        initial = factory(cert.origin, certificate=cert)
+        initial.authenticated = True
+        self.window.tls_trust.bind(initial)
+        self.assertEqual(self.window.tls_trust.store.read()['identity'], TARGET['identity_sha256'])
+        self.window.factory = Mock(side_effect=factory)
+        self.window.provisioning_loader = Mock(side_effect=InstallError('RELEASE_PROVISIONING_REQUIRED'))
+        self.window.address.setText('HTTPS://192.168.1.1:443/')
+        self.window.connect_router()
+        self.idle()
+        self.window.factory.assert_called_once()
+        self.assertEqual(made[-1][0], cert.origin)
+        self.assertEqual(made[-1][1].certificate_sha256, cert.sha256)
+        self.assertEqual(made[-1][1].expected_identity, TARGET['identity_sha256'])
+        for endpoint in ('HTTPS://192.168.1.2', 'HTTPS://192.168.1.1:8443'):
+            self.window.address.setText(endpoint)
+            self.window.connect_router()
+            self.idle()
+        self.window.factory.assert_called_once()  # changed scope never constructs another wire
+        self.assertEqual(self.lab.mutations, [])
+
     def test_unprovisioned_public_gui_is_diagnostic_and_never_writes(self):
         self.window.close()
         self.window = self.new_window(provision=False)
+        self.window.address.setText('https://192.168.1.1')
         self.window.login.setText(USER)
         self.window.password.setText(SECRET)
         QTest.mouseClick(self.window.connect_button, Qt.LeftButton)

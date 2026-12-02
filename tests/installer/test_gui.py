@@ -82,7 +82,7 @@ class GuiTests(unittest.TestCase):
             self.window.grab().save(str(path / (name + ".png")))
 
     def login(self):
-        self.window.address.setText("http://192.0.2.1")
+        self.window.address.setText("http://192.168.1.1")
         self.window.login.setText(USER)
         self.window.password.setText(SECRET)
         QTest.mouseClick(self.window.connect_button, Qt.LeftButton)

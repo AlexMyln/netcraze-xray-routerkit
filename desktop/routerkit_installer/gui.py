@@ -12,7 +12,7 @@ from . import VERSION
 from .core import Installer, STAGES
 from .errors import InstallError, require
 from .gateway import default_gateway
-from .native import Native
+from .native import Native, address as native_address
 from .native_tls import Certificate, Trust, origin as tls_origin
 from .native_install import NativeInstall  # Bundle the typed source adapter; eligibility still fails closed.
 from .seed_channel import SeedChannel
@@ -191,7 +191,7 @@ class Wizard(QMainWindow):
         layout.addWidget(self.http)
         self.certificate = None
         self.button("Выбрать сертификат для HTTPS…", "certificate", self.choose_certificate, layout)
-        self.certificate_note = QLabel("Для HTTPS нужен сертификат, полученный независимым доверенным способом. Не принимайте сертификат из предупреждения браузера.")
+        self.certificate_note = QLabel("Для первого HTTPS-входа выберите сертификат, полученный независимым доверенным способом. При повторном входе используется сохранённое доверие адреса. Предупреждения браузера не обходите.")
         self.certificate_note.setTextFormat(Qt.PlainText)
         self.certificate_note.setWordWrap(True)
         layout.addWidget(self.certificate_note)
@@ -374,18 +374,20 @@ class Wizard(QMainWindow):
         allow_http, certificate = self.http.isChecked(), self.certificate
         tls_confirmed = self.certificate_confirm.isChecked()
         def work(progress):
+            scheme, host, port = native_address(origin)
+            canonical_origin = scheme + '://' + host + (':' + str(port) if port != (443 if scheme == 'https' else 80) else '')
             if certificate is not None:
-                require(certificate.origin == tls_origin(origin), 'TLS_ENROLLMENT_ORIGIN_CHANGED')
+                require(certificate.origin == tls_origin(canonical_origin), 'TLS_ENROLLMENT_ORIGIN_CHANGED')
                 self.tls_trust.enroll(certificate, confirmed=tls_confirmed)
-            elif origin.startswith('https://'):
-                certificate_for_origin = self.tls_trust.load(origin)
+            elif scheme == 'https':
+                certificate_for_origin = self.tls_trust.load(canonical_origin)
             else:
                 certificate_for_origin = None
             selected_certificate = certificate if certificate is not None else certificate_for_origin
             if self.transport:
                 self.transport.close()
             self.engine = None
-            self.transport = self.factory(origin, allow_local_http=allow_http, certificate=selected_certificate)
+            self.transport = self.factory(canonical_origin, allow_local_http=allow_http, certificate=selected_certificate)
             self.transport.login(login, password)
             if isinstance(self.transport, Native):
                 if selected_certificate is not None:
