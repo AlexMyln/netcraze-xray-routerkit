@@ -19,7 +19,7 @@ class BoundedResult(unittest.TextTestResult):
 
 
 try:
-    names = ["core", "native", "seed", "native_install", "seed_channel", "seed_service", "provisioning", "native_stages", "gui", "native_gui", "packaging"]
+    names = ["core", "native", "seed", "native_install", "seed_channel", "seed_service", "provisioning", "native_stages", "gui", "native_gui", "packaging", "release_envelope"]
     suite = unittest.defaultTestLoader.loadTestsFromNames(["tests.installer.test_" + name for name in names])
     result = unittest.TextTestRunner(verbosity=2, resultclass=BoundedResult).run(suite)
 finally:

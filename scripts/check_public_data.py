@@ -53,7 +53,7 @@ class GuardError(Exception):
 
 
 def git(root, *args, data=None):
-    result = subprocess.run(["git", "-C", str(root), *args], input=data,
+    result = subprocess.run(["git", "--no-replace-objects", "-C", str(root), *args], input=data,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode:
         # Git error messages can contain paths, URLs or identity data.
@@ -187,7 +187,7 @@ def scan(root):
             add("working-" + rule, oid, line)
 
     # --batch avoids one process per blob. Read lengths exactly, even for binary.
-    with subprocess.Popen(["git", "-C", str(root), "cat-file", "--batch"],
+    with subprocess.Popen(["git", "--no-replace-objects", "-C", str(root), "cat-file", "--batch"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as process:
         for oid in sorted(blobs):
