@@ -1,0 +1,62 @@
+name: Manual upstream metadata check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Offline regression and delivery boundaries
+        run: python3 -m unittest tests.test_upstream_check -v
+      - name: Exact committed-source publication guard
+        run: python3 scripts/check_public_data.py --repo .
+      - name: Bounded official-source check
+        id: check
+        shell: bash
+        run: |
+          result=0
+          python3 tools/maintenance/upstream_check.py --output upstream-report.json || result=$?
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+      - name: Scan the sanitized candidate report before upload
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          import sys
+          sys.path.insert(0, 'scripts')
+          import check_public_data as guard
+          raw = Path('upstream-report.json').read_bytes()
+          report = json.loads(raw)
+          if len(raw) > 3 * 1024 * 1024 or report.get('schema') != 'routerkit.upstream-drift.v1' or list(guard.content_findings(raw)):
+              raise SystemExit('REPORT_REJECTED')
+          if report.get('hardware') != 'not_tested' or report.get('write_authorized') is not False or report.get('remote_configured') is not False:
+              raise SystemExit('REPORT_REJECTED')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upstream-metadata-report
+          path: upstream-report.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Report comparison outcome
+        env:
+          CHECK_RESULT: ${{ steps.check.outputs.result }}
+        run: |
+          case "$CHECK_RESULT" in
+            0) echo 'Compared metadata is unchanged within the declared scope.' ;;
+            2) echo 'Upstream evidence is unverified; inspect sanitized report.'; exit 1 ;;
+            3) echo 'Metadata drift requires manual review; inspect sanitized report.'; exit 1 ;;
+            *) echo 'Checker did not complete.'; exit 1 ;;
+          esac
