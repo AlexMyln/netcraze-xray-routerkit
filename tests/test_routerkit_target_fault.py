@@ -273,6 +273,55 @@ class PlanTests(unittest.TestCase):
         self.assertFalse((self.directory / "run-intent.json").exists())
 
 
+class ParserBoundaryTests(unittest.TestCase):
+    def test_subprocess_unknown_and_malformed_arguments_never_echo_or_touch_target(self):
+        marker = "FIXTURE_PRIVATE_ARG_DO_NOT_ECHO"
+        private_value = "/fixture-private/" + marker + "/value"
+        common = ["prepare", "--run-root", private_value, "--revision", "a" * 40,
+                  "--phase", "mutating", "--window-start", "1", "--window-seconds", "3600",
+                  "--inputs-directory", private_value, "--recovery-evidence-file", private_value]
+        invalid_int = list(common)
+        invalid_int[invalid_int.index("--window-start") + 1] = private_value
+        invalid_phase = list(common)
+        invalid_phase[invalid_phase.index("--phase") + 1] = private_value
+        cases = [[], [private_value], ["run", "--run-root", private_value],
+                 ["run", "--run-root", private_value, "--reviewed-plan-sha256"],
+                 ["run", "--run-root", private_value, "--reviewed-plan-sha256", "f" * 64,
+                  "--" + marker, private_value], invalid_int, invalid_phase]
+        script = ROOT / "tests/hardware/routerkit_target_fault.py"
+        # This subprocess fixture traps the real module's first target boundary.
+        # It exposes no flag or substitute transport in the public entrypoint.
+        trap = "\n".join([
+            "import importlib.util, os, sys",
+            "spec = importlib.util.spec_from_file_location('parser_fixture', sys.argv[1])",
+            "module = importlib.util.module_from_spec(spec)",
+            "spec.loader.exec_module(module)",
+            "def forbidden_target(): os._exit(91)",
+            "module.target_platform = forbidden_target",
+            "raise SystemExit(module.main(sys.argv[2:]))",
+        ])
+        for args in cases:
+            for launch in ([sys.executable, "-I", "-B", str(script)],
+                           [sys.executable, "-I", "-B", "-c", trap, str(script)]):
+                with self.subTest(args=args, trapped="-c" in launch):
+                    completed = subprocess.run([*launch, *args], capture_output=True, timeout=15)
+                    self.assertEqual(completed.returncode, 1)
+                    self.assertEqual(completed.stderr, b"")
+                    self.assertEqual(json.loads(completed.stdout), t.result("BLOCKED_PRESERVE_EVIDENCE_NO_REPLAY", "CLI_ARGUMENTS_INVALID"))
+                    self.assertNotIn(marker.encode(), completed.stdout + completed.stderr)
+                    self.assertNotIn(private_value.encode(), completed.stdout + completed.stderr)
+
+    def test_help_keeps_successful_exit_and_usage(self):
+        script = ROOT / "tests/hardware/routerkit_target_fault.py"
+        for args in (["--help"], ["run", "--help"], ["prepare", "--help"]):
+            with self.subTest(args=args):
+                completed = subprocess.run([sys.executable, "-I", "-B", str(script), *args], capture_output=True, timeout=15)
+                self.assertEqual(completed.returncode, 0)
+                self.assertEqual(completed.stderr, b"")
+                self.assertIn(b"usage:", completed.stdout)
+                self.assertIn(b"--help", completed.stdout)
+
+
 @unittest.skipUnless(os.name == "posix", "Owned direct POSIX process fixture")
 class ProcessTests(unittest.TestCase):
     def setUp(self):

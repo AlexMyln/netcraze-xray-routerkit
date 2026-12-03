@@ -538,8 +538,15 @@ def result(status, reason=None):
     return value
 
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse messages may contain private paths, values or option names.
+        # Keep help's normal SystemExit(0), but never print raw parse failures.
+        raise private.LabError("CLI_ARGUMENTS_INVALID")
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
+    p = Parser(description=__doc__)
     sub = p.add_subparsers(dest="action", required=True)
     snap = sub.add_parser("snapshot", help="Read-only target/source snapshot; no /opt writes")
     snap.add_argument("--output-file", type=Path, required=True)
@@ -556,8 +563,8 @@ def main(argv=None):
         mode = sub.add_parser(name)
         mode.add_argument("--run-root", type=Path, required=True)
         mode.add_argument("--reviewed-plan-sha256", required=True)
-    args = p.parse_args(argv)
     try:
+        args = p.parse_args(argv)
         if args.action == "snapshot":
             value = snapshot(args.output_file, args.revision)
         elif args.action == "prepare":
