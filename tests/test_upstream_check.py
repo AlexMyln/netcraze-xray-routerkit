@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tarfile
 import unittest
 from unittest import mock
 
@@ -270,8 +271,17 @@ class DeliveryTests(unittest.TestCase):
         for name in names:
             self.assertFalse(package.allowed_content(name), name)
             self.assertFalse(build.allowed(name), name)
-        package_source = (ROOT / 'scripts/routerkit_package.py').read_text()
-        self.assertIn('for folder in ("scripts", "templates", "manifests", "routing/services", "assets/panel")', package_source)
+        import routerkit_package as builder
+        with tempfile.TemporaryDirectory() as tmp:
+            metadata = builder.build(ROOT, tmp, version='1.0.0', sequence=1, expires=2100000000,
+                source_commit='0'*40,
+                package_url='https://github.com/AlexMyln/netcraze-xray-routerkit/releases/download/test-only/routerkit.tar')
+            with tarfile.open(Path(tmp) / 'routerkit.tar') as archive:
+                payload_names = set(archive.getnames())
+            self.assertTrue(builder.REQUIRED <= payload_names)
+            self.assertEqual(set(metadata['files']), payload_names)
+            self.assertFalse(payload_names.intersection(names))
+            self.assertFalse(any(n.startswith(('tools/', 'tests/')) for n in payload_names))
 
     def test_manual_workflow_has_no_polling_secrets_or_mutation_permissions(self):
         text = (ROOT / '.github/workflows/upstream-check.yml').read_text()
