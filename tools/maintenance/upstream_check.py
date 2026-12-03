@@ -235,8 +235,15 @@ def run(revision, ledger, pin, pin_raw, selected, fetch):
         report['checks'].append(row)
         return row
 
+    def pinned_consistency(r):
+        if r['tag'] == tag:
+            need(not r['prerelease'], 'pinned_identity')
+            digest = r['artifacts'][0]['metadata_sha256']
+            need(digest is None or digest == pin['artifacts']['linux-arm64']['sha256'], 'pinned_digest_mismatch')
+        return r
+
     def pinned(raw):
-        r = release(decode(raw))
+        r = pinned_consistency(release(decode(raw)))
         need(r['tag'] == tag and not r['prerelease'], 'pinned_identity')
         digest = r['artifacts'][0]['metadata_sha256']
         need(digest is None or digest == pin['artifacts']['linux-arm64']['sha256'], 'pinned_digest_mismatch')
@@ -245,7 +252,7 @@ def run(revision, ledger, pin, pin_raw, selected, fetch):
     check('xray_pinned', API + '/tags/' + tag, pinned)
 
     def latest(raw):
-        r = release(decode(raw))
+        r = pinned_consistency(release(decode(raw)))
         need(not r['prerelease'], 'stable_identity')
         comparison = (version(r['tag']) > version(tag)) - (version(r['tag']) < version(tag))
         return {'status': 'candidate_for_review' if comparison > 0 else 'rollback_needs_review' if comparison < 0 else 'unchanged',
@@ -256,7 +263,7 @@ def run(revision, ledger, pin, pin_raw, selected, fetch):
     def recent(raw):
         values = decode(raw)
         need(isinstance(values, list) and 0 < len(values) <= 20, 'release_window_incomplete')
-        releases = [release(v) for v in values]
+        releases = [pinned_consistency(release(v)) for v in values]
         need(len({r['tag'] for r in releases}) == len(releases), 'release_ambiguous')
         preview = [r for r in releases if r['prerelease']]
         return {'status': 'candidate_for_review' if any(version(r['tag']) > version(tag) for r in releases) else 'unchanged',

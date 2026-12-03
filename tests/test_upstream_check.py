@@ -98,6 +98,16 @@ class UpstreamTests(unittest.TestCase):
             self.bodies[m.API + '/tags/v26.11.9'] = x
             self.assertEqual(self.report()['checks'][0]['status'], 'unverified')
 
+    def test_current_pin_consistency_on_all_api_endpoints(self):
+        for url in (m.API + '/latest', m.API + '?per_page=20&page=1'):
+            for preview in (True, False):
+                x = release(preview=preview)
+                if not preview: x['assets'][0]['digest'] = 'sha256:' + '0'*64
+                self.bodies[url] = [x] if '?' in url else x
+                r = self.report()
+                check = next(c for c in r['checks'] if c['source_url'] == url)
+                self.assertEqual(check['status'], 'unverified')
+
     def test_unknown_error_is_never_unchanged_and_raw_text_never_copied(self):
         self.bodies[m.API + '/latest'] = b'{"body":"private-operator-sentinel"}'
         r = self.report()
