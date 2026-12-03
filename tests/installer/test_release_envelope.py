@@ -19,7 +19,16 @@ try:
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 except ImportError:
     Ed25519PrivateKey = None
-from routerkit_control import encode, digest
+from routerkit_installer.private import encode
+from routerkit_package_schema import digest
+
+
+class PortableReleaseImportTests(unittest.TestCase):
+    def test_test_module_loads_without_posix_control_or_fcntl(self):
+        result = subprocess.run([sys.executable, '-c',
+                                 "import sys; sys.modules['fcntl'] = None; import tests.installer.test_release_envelope"],
+                                cwd=ROOT, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 @unittest.skipUnless(os.name == 'posix' and Ed25519PrivateKey, 'POSIX and pinned desktop cryptography required')
