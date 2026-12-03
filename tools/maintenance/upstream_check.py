@@ -273,7 +273,20 @@ def firmware_delta(source, raw):
         after = {tuple(sorted(r.items())) for r in rows}
         first_changed = [rows[0]['display_version'], rows[0]['released_at']] != source['facts'][0]
     added, removed = after - before, before - after
-    return {'status': 'candidate_for_review' if added or removed or first_changed else 'unchanged',
+    outside_reviewed = len(added)
+    need(isinstance(source.get('sha256'), str) and firmware.HASH.fullmatch(source['sha256']) is not None)
+    same_bytes = hashlib.sha256(raw).hexdigest() == source['sha256']
+    if same_bytes:
+        # The dated ledger deliberately reviews a subset of a captured page.
+        # Identical source bytes cannot make its already-present extras drift.
+        # Still parse first and reject contradictions with reviewed facts.
+        need(not removed and not first_changed, 'baseline_coverage_mismatch')
+        added = set()
+    return {'comparison_scope': 'reviewed_metadata', 'source_bytes_unchanged': same_bytes,
+            'baseline_reviewed_count': len(before), 'matched_reviewed_count': len(before & after),
+            'outside_reviewed_count': outside_reviewed,
+            'added_semantics': 'newly_observed_facts_not_publication_time',
+            'status': 'candidate_for_review' if added or removed or first_changed else 'unchanged',
             'added': [dict(r) for r in sorted(added, key=repr)], 'removed': [dict(r) for r in sorted(removed, key=repr)],
             'current_heading_changed': first_changed, 'observed_count': len(rows)}
 

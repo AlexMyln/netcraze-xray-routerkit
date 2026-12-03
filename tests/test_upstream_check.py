@@ -1,6 +1,8 @@
 """Offline upstream fixtures and bounded transport tests. Never access a router."""
 import copy
+import datetime as dt
 import importlib.util
+import hashlib
 import io
 import json
 import os
@@ -227,7 +229,7 @@ class UpstreamTests(unittest.TestCase):
             m.firmware_delta(other,raw.replace(b'NC-3812',b'NC-1013'))
 
     def archive_source(self):
-        return dict(kind='archive', models=['NC-3812'], channel=None, location='https://osvault.netcraze.ru/NC-3812/5.02/',
+        return dict(kind='archive', sha256='0'*64, models=['NC-3812'], channel=None, location='https://osvault.netcraze.ru/NC-3812/5.02/',
                     facts=['NC-3812_preview_5.02.B.5.0-4.bin'])
 
     def test_firmware_unchanged_added_removed_and_no_build_label_join(self):
@@ -245,8 +247,81 @@ class UpstreamTests(unittest.TestCase):
             with self.assertRaises(m.firmware.EvidenceError): m.firmware_delta(s, raw.replace(b'NC-3812', bad))
         with self.assertRaises(m.firmware.EvidenceError): m.firmware_delta(s, raw.replace(b'preview_', b'canary_'))
 
+    def test_identical_body_with_reviewed_subset_is_unchanged_not_drift(self):
+        raw = (ROOT / 'tests/fixtures/firmware/archive.html').read_bytes()
+        s = self.archive_source()
+        s['sha256'] = hashlib.sha256(raw).hexdigest()
+        result = m.firmware_delta(s,raw)
+        self.assertEqual(result['status'],'unchanged')
+        self.assertTrue(result['source_bytes_unchanged'])
+        self.assertEqual(result['comparison_scope'],'reviewed_metadata')
+        self.assertEqual(result['baseline_reviewed_count'],1)
+        self.assertEqual(result['matched_reviewed_count'],1)
+        self.assertEqual(result['observed_count'],3)
+        self.assertEqual(result['outside_reviewed_count'],2)
+        self.assertEqual(result['added'],[])
+        self.assertEqual(result['removed'],[])
+        self.bodies[s['location']] = raw
+        self.assertEqual(self.report([s])['checks'][-1]['status'],'unchanged')
+        changed = m.firmware_delta(s,raw+b'<!-- changed page -->')
+        self.assertEqual(changed['status'],'candidate_for_review')
+        self.assertFalse(changed['source_bytes_unchanged'])
+        self.assertEqual(len(changed['added']),2)
+        self.assertEqual(changed['added_semantics'],'newly_observed_facts_not_publication_time')
+
+    def test_identical_hash_never_bypasses_schema_or_reviewed_fact_contradiction(self):
+        s = self.archive_source()
+        raw = (ROOT / 'tests/fixtures/firmware/archive.html').read_bytes()
+        bad = raw.replace(b'_draft_', b'_unrecognized_')
+        s['sha256'] = hashlib.sha256(bad).hexdigest()
+        with self.assertRaises(m.firmware.EvidenceError): m.firmware_delta(s,bad)
+        s['sha256'] = hashlib.sha256(raw).hexdigest()
+        s['facts'].append('NC-3812_preview_5.02.C.0.0-2.bin')
+        with self.assertRaisesRegex(m.CheckError,'baseline_coverage_mismatch'): m.firmware_delta(s,raw)
+
+    def test_notes_heading_date_removal_and_unknown_schema_stay_reviewed(self):
+        raw = (ROOT / 'tests/fixtures/firmware/notes-main.html').read_bytes()
+        s = dict(kind='release_notes', models=['NC-1013'], channel='main',
+                 facts=[['5.1.10','2026-11-20'],['5.1 Beta 4',None]],sha256=hashlib.sha256(raw).hexdigest())
+        self.assertEqual(m.firmware_delta(s,raw)['status'],'unchanged')
+        for before,after in ((b'5.1.10',b'5.1.11'),(b'20/11/2026',b'21/11/2026'),
+                             (b'<h3>NDMS 5.1 Beta 4</h3>',b'')):
+            delta=m.firmware_delta(s,raw.replace(before,after))
+            self.assertEqual(delta['status'],'candidate_for_review')
+            self.assertTrue(delta['removed'])
+        changed_heading=raw.replace(b'5.1.10',b'5.1.11')
+        inconsistent=dict(s,sha256=hashlib.sha256(changed_heading).hexdigest())
+        with self.assertRaisesRegex(m.CheckError,'baseline_coverage_mismatch'):
+            m.firmware_delta(inconsistent,changed_heading)
+        bad=raw.replace(b'5.1.10',b'5.2 Novel 1')
+        with self.assertRaises(m.firmware.EvidenceError): m.firmware_delta(s,bad)
+
+    def test_changed_preview_dev_labels_and_builds_remain_separate_candidates(self):
+        for channel in ('preview','dev'):
+            source=next(s for s in self.ledger['sources'] if s['id']=='NC-3812-'+channel+'-notes')
+            label={'preview':'Preview','dev':'Development'}[channel]
+            text='<h3>NDMS release notes for Netcraze Hopper SE (NC-3812) in the '+label+' Channel</h3>'
+            for version,date in [['5.2.0','2026-12-02']]+source['facts']:
+                text+='<h3>NDMS '+version+'</h3>'
+                if date: text+='<span class="date">'+dt.date.fromisoformat(date).strftime('%d/%m/%Y')+'</span>'
+            delta=m.firmware_delta(source,text.encode())
+            self.assertEqual(delta['status'],'candidate_for_review')
+            self.assertTrue(delta['current_heading_changed'])
+            self.assertEqual([x['display_version'] for x in delta['added']],['5.2.0'])
+            self.assertIsNone(delta['added'][0]['exact_build'])
+        raw=(ROOT / 'tests/fixtures/firmware/archive.html').read_bytes()
+        s=self.archive_source()
+        s['facts']=[r['filename'] for r in m.firmware.parse_archive(raw.decode(),'NC-3812','5.02')]
+        s['sha256']=hashlib.sha256(raw).hexdigest()
+        changed=raw+b'<a href="/NC-3812/5.02/NC-3812_preview_5.02.C.0.0-2.bin">x</a><a href="/NC-3812/5.02/NC-3812_draft_5.02.C.0.0-2.bin">x</a>'
+        delta=m.firmware_delta(s,changed)
+        self.assertEqual(delta['status'],'candidate_for_review')
+        self.assertEqual({x['channel'] for x in delta['added']},{'preview','dev'})
+        self.assertEqual({x['exact_build'] for x in delta['added']},{'5.02.C.0.0-2'})
+        self.assertTrue(all(x['display_version'] is None for x in delta['added']))
+
     def test_notes_unknown_headings_and_wrong_model_channel_fail_closed(self):
-        s = dict(kind='release_notes', models=['NC-1013'], channel='main', facts=[['5.1.10','2026-11-20'], ['5.1 Beta 4', None]])
+        s = dict(kind='release_notes', sha256='0'*64, models=['NC-1013'], channel='main', facts=[['5.1.10','2026-11-20'], ['5.1 Beta 4', None]])
         raw = (ROOT / 'tests/fixtures/firmware/notes-main.html').read_bytes()
         self.assertEqual(m.firmware_delta(s, raw)['status'], 'unchanged')
         for old, new in ((b'NDMS</span>&nbsp;5.1.10',b'NDMS</span>&nbsp;5.1 Novel 1'),

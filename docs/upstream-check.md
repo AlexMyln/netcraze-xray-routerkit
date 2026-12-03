@@ -35,7 +35,20 @@ and validation. The fixed allowlist is the existing dated ledger's model-specifi
 Main/Preview/Dev release-note URLs and firmware archive indexes (including its
 inventoried LTS indexes). Default scope is its nine source-reviewed candidates,
 not all current/future Netcraze products, new branches or live update offers.
-The tool reports added/removed exact facts and changed current headings. A new
+The ledger facts are a reviewed subset of the captured source. Parsing and schema
+checks always run first. If the observed body has exactly the recorded source
+SHA-256 and agrees with reviewed facts/current heading, the result is `unchanged`
+within `comparison_scope=reviewed_metadata`; already-present entries outside that
+subset are not drift. `baseline_reviewed_count`, `matched_reviewed_count`,
+`observed_count` and `outside_reviewed_count` keep that coverage explicit. Unknown
+schema or contradictory reviewed facts remain unverified even with a matching hash.
+
+For changed bodies, the tool reports added/removed exact facts and changed current
+headings. `added_semantics=newly_observed_facts_not_publication_time` means additions
+are relative to the reviewed subset: they may be historical facts already present
+on the old page, not newly published releases. `source_bytes_unchanged=false` alone
+does not prove a metadata change when all compared facts are equal. A changed
+current heading/date or missing reviewed fact still requires review. A new
 firmware identity is only `candidate_for_review`. Model/channel/display/build
 remain separate: absent filename display labels stay null, and no build prefix,
 alias or adjacent note supplies a missing correspondence. Unknown headings,

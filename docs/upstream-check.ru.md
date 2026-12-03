@@ -34,7 +34,22 @@ Firmware использует extraction/validation владельца
 в датированном ledger model-specific Main/Preview/Dev notes и archive indexes,
 включая учтённые LTS. По умолчанию проверяются девять source-reviewed кандидатов;
 это не все будущие/текущие продукты Netcraze, новые ветки или live update offers.
-Отчёт показывает добавленные/исчезнувшие точные факты и изменение текущего heading.
+Факты ledger — reviewed subset сохранённого источника. Parsing/schema проверки
+всегда выполняются первыми. Если SHA-256 наблюдённого body точно совпадает с
+записанным источником и reviewed facts/current heading согласованы, результат —
+`unchanged` в `comparison_scope=reviewed_metadata`; уже существовавшие записи вне
+subset не считаются drift. Поля `baseline_reviewed_count`, `matched_reviewed_count`,
+`observed_count`, `outside_reviewed_count` явно показывают границы обзора.
+Неизвестная schema или противоречие reviewed facts остаются unverified даже при
+совпадении hash.
+
+Для изменившегося body отчёт показывает добавленные/исчезнувшие точные факты и
+изменение текущего heading. `added_semantics=newly_observed_facts_not_publication_time`
+означает additions относительно reviewed subset: это могут быть исторические
+факты, уже имевшиеся на старой странице, а не недавно опубликованные релизы.
+Само `source_bytes_unchanged=false` не доказывает metadata drift при равенстве всех
+сравниваемых фактов. Изменённые current heading/date и исчезнувший reviewed fact
+по-прежнему требуют review.
 Новая запись — только `candidate_for_review`. Model/channel/display/build остаются
 раздельными: неизвестный display в filename остаётся null. Build prefix, alias или
 соседний label не создаёт соответствие. Неизвестные headings, model/channel или
