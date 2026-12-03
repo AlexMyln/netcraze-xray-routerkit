@@ -9,7 +9,7 @@ python3 -m unittest tests.test_upstream_check -v
 python3 tools/maintenance/upstream_check.py --output upstream-report.json
 ```
 
-Выходной файл не должен существовать; пути внутри `/opt` запрещены; создаётся с режимом 0600. Без `--output`
+Выходной файл не должен существовать; пути внутри `/opt` запрещены; создаётся с режимом 0600 через закреплённый directory fd. Все родительские компоненты должны быть настоящими каталогами: symlink ancestors запрещены, включая обычные aliases временных каталогов на некоторых системах. На платформах без no-follow directory fd доступен только stdout. Без `--output`
 санитизированный JSON поступает в stdout. `--model NC-3812` ограничивает firmware
 источники одной моделью. Произвольных URL, credentials, router transport, fixture
 или bypass options нет. Raw cache не сохраняется; отдельно полученные страницы
@@ -38,10 +38,18 @@ Firmware использует extraction/validation владельца
 Новая запись — только `candidate_for_review`. Model/channel/display/build остаются
 раздельными: неизвестный display в filename остаётся null. Build prefix, alias или
 соседний label не создаёт соответствие. Неизвестные headings, model/channel или
-archive aliases дают unverified.
+archive aliases дают unverified. В Main notes NC-3812 от 2026-12-03 наблюдались
+декоративные h3 `What’s new?` перед первым релизом и `Important` между 5.1.9
+и 5.1.8. Допущены только эти точные имена, model/channel и структурные позиции;
+произвольные новые headings остаются unverified. Впервые учтённые старые факты —
+кандидаты для review, не рекомендации upgrade.
 
 Отчёт связывает текущую repository revision и hash pin с собственной revision/date
-датированного ledger. Merge исходников не расширяет его приёмку.
+датированного ledger. Ledger читается из canonical Git blobs и проходит owning
+validator. Перед выводом bounded offline revalidation повторно проверяет HEAD,
+tracked source state и точные canonical ledger/pin bytes. Drift даёт unverified
+и не создаёт report file вместо записи unchanged. Merge исходников не расширяет
+приёмку ledger.
 `hardware=not_tested`, `write_authorized=false`, `remote_configured=false` явные.
 Live device discovery, native remote executor и аппаратной приёмки нет. Исходник
 в `tools/maintenance`; тесты отдельно проверяют исключение checker/workflow/docs/

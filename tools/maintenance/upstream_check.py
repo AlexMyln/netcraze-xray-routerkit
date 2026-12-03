@@ -153,12 +153,14 @@ class Fetcher:
 
 
 def baseline():
-    revision = subprocess.check_output(['git', '--no-replace-objects', '-C', str(ROOT), 'rev-parse', 'HEAD'], stderr=subprocess.DEVNULL).decode().strip()
+    revision = subprocess.check_output(['git', '--no-replace-objects', '-C', str(ROOT), 'rev-parse', 'HEAD'], stderr=subprocess.DEVNULL, timeout=10).decode().strip()
     need(firmware.COMMIT.fullmatch(revision) is not None, 'baseline_invalid')
     # Refuse tracked drift. Reports bind committed owners, pin and ledger bytes.
     need(subprocess.run(['git', '--no-replace-objects', '-C', str(ROOT), 'diff', '--quiet', 'HEAD', '--'],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0, 'baseline_dirty')
-    ledger = firmware.load()
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10).returncode == 0, 'baseline_dirty')
+    ledger_raw = firmware.repository_blob(ROOT, revision, 'hardware/routerkit-firmware-compatibility.v1.json', 2 * 1024 * 1024)
+    ledger = decode(ledger_raw)
+    firmware.validate(ledger)
     firmware.verify_repository(ledger, ROOT)
     pin_raw = firmware.repository_blob(ROOT, revision, 'manifests/xray-artifacts.json', 16384)
     pin = decode(pin_raw)
@@ -169,6 +171,52 @@ def baseline():
     need(artifact['filename'] == ARCHIVE and artifact['download_url'] == RELEASES + 'download/' + tag + '/' + ARCHIVE, 'baseline_invalid')
     need(firmware.HASH.fullmatch(artifact['sha256']) is not None, 'baseline_invalid')
     return revision, ledger, pin, pin_raw
+
+
+def revalidate(revision, ledger, pin_raw):
+    """Bounded final check; no network, target execution or second evidence audit."""
+    def head():
+        return subprocess.check_output(['git', '--no-replace-objects', '-C', str(ROOT), 'rev-parse', 'HEAD'],
+            stderr=subprocess.DEVNULL, timeout=10).decode().strip()
+    need(head() == revision, 'baseline_changed')
+    clean = subprocess.run(['git', '--no-replace-objects', '-C', str(ROOT), 'diff', '--quiet', revision, '--'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    need(clean.returncode == 0, 'baseline_changed')
+    canonical_ledger = firmware.repository_blob(ROOT, revision, 'hardware/routerkit-firmware-compatibility.v1.json', 2 * 1024 * 1024)
+    canonical_pin = firmware.repository_blob(ROOT, revision, 'manifests/xray-artifacts.json', 16384)
+    need(decode(canonical_ledger) == ledger and canonical_pin == pin_raw and head() == revision, 'baseline_changed')
+
+
+def output_parent(path):
+    """Pin a no-symlink directory chain before networking; never resolve then reopen.
+
+    Platforms without no-follow directory descriptors may use stdout only. Each
+    next directory is opened relative to its pinned parent, so replacing an
+    ancestor with a symlink cannot redirect the eventual exclusive create.
+    """
+    path = Path(os.path.abspath(path))
+    need(path != Path('/opt') and Path('/opt') not in path.parents, 'output_rejected')
+    need(os.open in os.supports_dir_fd and hasattr(os, 'O_NOFOLLOW') and hasattr(os, 'O_DIRECTORY'), 'output_platform_unsupported')
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, 'O_CLOEXEC', 0)
+    fd = os.open(path.anchor, flags)
+    try:
+        for part in path.parts[1:-1]:
+            next_fd = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd, path.name
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def write_report(directory, name, raw):
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, 'O_CLOEXEC', 0)
+    fd = os.open(name, flags, 0o600, dir_fd=directory)
+    with os.fdopen(fd, 'wb') as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 def sources(ledger, model=None):
@@ -204,7 +252,23 @@ def firmware_delta(source, raw):
         titles = [h for h, _ in p.headings if 'release notes for' in h]
         need(len(titles) == 1 and re.fullmatch(r'NDMS release notes for Netcraze [A-Za-z0-9 +.-]+ \('
              + re.escape(model) + r'\) in the ' + channel + r' Channel', titles[0]) is not None)
-        need(len(p.headings) == len(rows) + 1)
+        headings = list(p.headings)
+        # Exact decorative sections observed in NC-3812 Main on 2026-12-03.
+        # Keep all other headings fail-closed; never treat them as release labels.
+        if model == 'NC-3812' and source['channel'] == 'main':
+            decorations = []
+            for i, (heading, date_index) in enumerate(headings):
+                if heading == 'What’s new?':
+                    need(i == 1 and date_index == 0 and headings[i - 1][0] == titles[0]
+                         and i + 1 < len(headings) and headings[i + 1][0].startswith('NDMS '))
+                    decorations.append(i)
+                elif heading == 'Important':
+                    need(i > 0 and i + 1 < len(headings)
+                         and headings[i - 1][0] == 'NDMS 5.1.9' and headings[i + 1][0] == 'NDMS 5.1.8'
+                         and date_index == headings[i + 1][1])
+                    decorations.append(i)
+            headings = [h for i, h in enumerate(headings) if i not in decorations]
+        need(len(headings) == len(rows) + 1)
         before = {tuple(sorted(dict(model=model, channel=source['channel'], display_version=v, exact_build=None, released_at=d).items())) for v, d in source['facts']}
         after = {tuple(sorted(r.items())) for r in rows}
         first_changed = [rows[0]['display_version'], rows[0]['released_at']] != source['facts'][0]
@@ -294,29 +358,32 @@ def main(argv=None):
     parser.add_argument('--model', choices=['NC-1012', 'NC-1013', 'NC-1812', 'NC-2312', 'NC-3611', 'NC-3811', 'NC-3812', 'NC-4110', 'NC-4210'], help='Limit dated sources to one model; default all nine')
     parser.add_argument('--output', type=Path, help='Create a new private sanitized JSON report; never overwrite')
     args = parser.parse_args(argv)
+    directory = None
     try:
         if args.output:
-            destination = args.output.resolve()
-            need(destination != Path('/opt') and Path('/opt') not in destination.parents, 'output_rejected')
+            directory, name = output_parent(args.output)
         revision, ledger, pin, pin_raw = baseline()
         selected = sources(ledger, args.model)
         urls = [API + '/tags/' + pin['upstream']['release_tag'], API + '/latest', API + '?per_page=20&page=1'] + [s['location'] for s in selected]
         report = run(revision, ledger, pin, pin_raw, selected, Fetcher(urls))
         raw = public_bytes(report)
+        revalidate(revision, ledger, pin_raw)
         if args.output:
             # No cache/raw pages are persisted. Output is exclusive, private, bounded JSON.
-            fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
-            with os.fdopen(fd, 'wb') as stream:
-                stream.write(raw)
-                stream.flush()
-                os.fsync(stream.fileno())
+            write_report(directory, name, raw)
         else:
             sys.stdout.buffer.write(raw)
         return 2 if report['status'] == 'unverified' else 3 if report['status'] == 'review_required' else 0
+    except CheckError as error:
+        print(json.dumps({'schema': SCHEMA, 'status': 'unverified', 'reason': str(error)}))
+        return 2
     except Exception:
         # Never print raw exception, local path, upstream body or ambient identity.
         print('{"schema":"routerkit.upstream-drift.v1","status":"unverified","reason":"local_input_or_report_error"}')
         return 2
+    finally:
+        if directory is not None:
+            os.close(directory)
 
 
 if __name__ == '__main__':

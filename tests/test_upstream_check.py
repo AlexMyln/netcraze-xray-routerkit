@@ -1,6 +1,7 @@
 """Offline upstream fixtures and bounded transport tests. Never access a router."""
 import copy
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import tarfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,6 +143,89 @@ class UpstreamTests(unittest.TestCase):
                 self.assertEqual(m.main(['--output', str(link / 'report.json')]), 2)
                 baseline.assert_not_called()
 
+    def test_output_ancestor_retarget_cannot_redirect_exclusive_write(self):
+        report = self.report()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            parent = root / 'parent'; parent.mkdir()
+            saved = root / 'pinned-parent'
+            opening = m.os.open
+            def moved(*args):
+                parent.rename(saved)
+                parent.symlink_to('/opt', target_is_directory=True)
+                return report
+            def checked_open(path, flags, *args, **kwargs):
+                if flags & os.O_WRONLY:
+                    # Deny any unsafe attempted route before it could touch /opt.
+                    self.assertEqual(path, 'report.json')
+                    self.assertIn('dir_fd', kwargs)
+                    self.assertEqual(os.fstat(kwargs['dir_fd']).st_ino, saved.stat().st_ino)
+                return opening(path, flags, *args, **kwargs)
+            with mock.patch.object(m, 'baseline', return_value=('0'*40,self.ledger,self.pin,self.pin_raw)), \
+                 mock.patch.object(m, 'sources', return_value=[]), mock.patch.object(m, 'revalidate'), \
+                 mock.patch.object(m, 'run', side_effect=moved), mock.patch.object(m.os, 'open', side_effect=checked_open), \
+                 mock.patch.object(m.os, 'supports_dir_fd', {m.os.open}):
+                self.assertEqual(m.main(['--output',str(parent / 'report.json')]), 0)
+            output = saved / 'report.json'
+            self.assertEqual(json.loads(output.read_bytes())['status'], 'unchanged')
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            self.assertTrue(parent.is_symlink())
+
+    def test_final_baseline_drift_never_writes_unchanged_report(self):
+        report = self.report()
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp).resolve() / 'report.json'
+            captured = io.StringIO()
+            with mock.patch.object(m, 'baseline', return_value=('0'*40,self.ledger,self.pin,self.pin_raw)), \
+                 mock.patch.object(m, 'sources', return_value=[]), mock.patch.object(m, 'run', return_value=report), \
+                 mock.patch.object(m, 'revalidate', side_effect=m.CheckError('baseline_changed')), \
+                 mock.patch('sys.stdout', captured):
+                self.assertEqual(m.main(['--output',str(output)]), 2)
+            self.assertFalse(output.exists())
+            failure = json.loads(captured.getvalue())
+            self.assertEqual(failure['status'], 'unverified')
+            self.assertEqual(failure['reason'], 'baseline_changed')
+
+    def test_canonical_baseline_and_final_head_source_ledger_pin_checks(self):
+        ledger_raw = json.dumps(self.ledger).encode()
+        def blob(root, revision, location, *bounds):
+            return ledger_raw if location.startswith('hardware/') else self.pin_raw
+        with mock.patch.object(m.subprocess, 'check_output', return_value=b'0'*40+b'\n'), \
+             mock.patch.object(m.subprocess, 'run', return_value=SimpleNamespace(returncode=0)), \
+             mock.patch.object(m.firmware, 'repository_blob', side_effect=blob), \
+             mock.patch.object(m.firmware, 'load', side_effect=AssertionError('mutable ledger read')), \
+             mock.patch.object(m.firmware, 'verify_repository'):
+            rev, ledger, pin, raw = m.baseline()
+            self.assertEqual(ledger, self.ledger)
+            m.revalidate(rev, ledger, raw)
+            with mock.patch.object(m.subprocess, 'check_output', return_value=b'1'*40+b'\n'):
+                with self.assertRaisesRegex(m.CheckError,'baseline_changed'): m.revalidate(rev,ledger,raw)
+            with mock.patch.object(m.subprocess, 'run', return_value=SimpleNamespace(returncode=1)):
+                with self.assertRaisesRegex(m.CheckError,'baseline_changed'): m.revalidate(rev,ledger,raw)
+            changed = copy.deepcopy(ledger); changed['as_of']='2026-12-02'
+            with self.assertRaisesRegex(m.CheckError,'baseline_changed'): m.revalidate(rev,changed,raw)
+            with self.assertRaisesRegex(m.CheckError,'baseline_changed'): m.revalidate(rev,ledger,raw+b' ')
+            with mock.patch.object(m.subprocess, 'check_output', side_effect=[b'0'*40+b'\n',b'1'*40+b'\n']):
+                with self.assertRaisesRegex(m.CheckError,'baseline_changed'): m.revalidate(rev,ledger,raw)
+
+    def test_observed_main_decoration_context_is_narrow(self):
+        source = next(s for s in self.ledger['sources'] if s['id']=='NC-3812-main-notes')
+        raw = (ROOT / 'tests/fixtures/upstream/notes-main-sections.html').read_bytes()
+        result = m.firmware_delta(source,raw)
+        self.assertEqual(result['status'],'candidate_for_review')
+        self.assertFalse(result['current_heading_changed'])
+        self.assertEqual(result['observed_count'],9)
+        self.assertEqual({r['display_version'] for r in result['added']},{'5.1.4','5.1.3','5.1.1'})
+        for before, after in ((b'Important',b'Important new release 5.2'),
+                              (b'What',b'Unknown'), (b'NDMS 5.1.9',b'NDMS 5.1.99'),
+                              (b'<h3>Important</h3>',b'<h3>NDMS 5.2 Novel 1</h3>'),
+                              (b'<h3>Important</h3>',b'<h3>Important</h3><h3>Important</h3>')):
+            with self.assertRaises((m.CheckError,m.firmware.EvidenceError)):
+                m.firmware_delta(source,raw.replace(before,after))
+        other=dict(source,models=['NC-1013'])
+        with self.assertRaises((m.CheckError,m.firmware.EvidenceError)):
+            m.firmware_delta(other,raw.replace(b'NC-3812',b'NC-1013'))
+
     def archive_source(self):
         return dict(kind='archive', models=['NC-3812'], channel=None, location='https://osvault.netcraze.ru/NC-3812/5.02/',
                     facts=['NC-3812_preview_5.02.B.5.0-4.bin'])
@@ -183,13 +268,14 @@ class UpstreamTests(unittest.TestCase):
 
     def test_fresh_process_cli_fixture_report_no_product_test_transport(self):
         with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / 'report.json'
+            output = Path(tmp).resolve() / 'report.json'
             code = """
 import importlib.util,json,sys
 from pathlib import Path
 s=importlib.util.spec_from_file_location('u',sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
 p=(m.ROOT/'manifests/xray-artifacts.json').read_bytes(); ledger=m.firmware.load()
 m.baseline=lambda: ('0'*40,ledger,json.loads(p),p)
+m.revalidate=lambda *args: None
 m.sources=lambda *args: []
 r=json.loads(Path(sys.argv[2]).read_bytes())
 class F:
@@ -267,7 +353,7 @@ class DeliveryTests(unittest.TestCase):
         build = importlib.util.module_from_spec(s); s.loader.exec_module(build)
         names = ['tools/maintenance/upstream_check.py', '.github/workflows/upstream-check.yml',
                  'tests/test_upstream_check.py', 'tests/fixtures/upstream/xray-release.json',
-                 'docs/upstream-check.md', 'docs/upstream-check.ru.md']
+                 'docs/upstream-check.md', 'docs/upstream-check.ru.md', 'tests/fixtures/upstream/notes-main-sections.html']
         for name in names:
             self.assertFalse(package.allowed_content(name), name)
             self.assertFalse(build.allowed(name), name)

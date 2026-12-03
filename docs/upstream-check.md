@@ -9,7 +9,7 @@ python3 -m unittest tests.test_upstream_check -v
 python3 tools/maintenance/upstream_check.py --output upstream-report.json
 ```
 
-The output must not exist; paths resolving beneath `/opt` are rejected. It is created with mode 0600. Omit `--output` for
+The output must not exist; paths resolving beneath `/opt` are rejected. It is created with mode 0600 using a pinned directory descriptor. Every ancestor must be a real directory; symlink ancestors are rejected, including harmless aliases such as some systems’ temporary-directory paths. Platforms without no-follow directory descriptors can use stdout only. Omit `--output` for
 sanitized JSON on stdout; `--model NC-3812` limits firmware sources to that model.
 There is no custom URL, credential, router transport, fixture or bypass option.
 No raw response cache is written. Keep any independently captured pages private.
@@ -39,10 +39,18 @@ The tool reports added/removed exact facts and changed current headings. A new
 firmware identity is only `candidate_for_review`. Model/channel/display/build
 remain separate: absent filename display labels stay null, and no build prefix,
 alias or adjacent note supplies a missing correspondence. Unknown headings,
-model/channel identities or archive aliases produce unverified evidence.
+model/channel identities or archive aliases produce unverified evidence. The
+NC-3812 Main page observed on 2026-12-03 also has exact decorative h3 headings
+`What’s new?` before the first release and `Important` between 5.1.9 and 5.1.8.
+Only those names, model/channel and structural positions are accepted; arbitrary
+new headings remain unverified. Older newly inventoried facts are candidates for
+review, not upgrade recommendations.
 
 The report binds current repository revision, pin hash and the dated ledger's
-own revision/date. Merging source does not extend that ledger's acceptance.
+own revision/date. Ledger bytes come from canonical Git blobs and pass the owning
+validator. Before emission, a bounded offline revalidation checks HEAD, tracked
+source state and exact canonical ledger/pin bytes again. Drift produces an
+unverified error and no report file, rather than an unchanged report. Merging source does not extend that ledger's acceptance.
 `hardware=not_tested`, `write_authorized=false`, `remote_configured=false` remain
 explicit. There is no live device discovery, remote executor or hardware
 acceptance. The checker lives under `tools/maintenance`; tests prove its source,
