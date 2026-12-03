@@ -1,0 +1,264 @@
+"""Offline upstream fixtures and bounded transport tests. Never access a router."""
+import copy
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+ENTRY = ROOT / 'tools/maintenance/upstream_check.py'
+spec = importlib.util.spec_from_file_location('upstream_check', ENTRY)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+from tests.test_routerkit_artifact_network import Response, factory_for, resolver
+
+FIX = ROOT / 'tests/fixtures/upstream/xray-release.json'
+
+
+def release(tag='v26.11.9', preview=False):
+    value = json.loads(FIX.read_bytes())
+    old = value['tag_name']
+    value['tag_name'] = tag
+    value['html_url'] = value['html_url'].replace(old, tag)
+    value['prerelease'] = preview
+    for a in value['assets']:
+        a['browser_download_url'] = a['browser_download_url'].replace(old, tag)
+    return value
+
+
+class FixtureFetcher:
+    def __init__(self, bodies):
+        self.bodies = bodies
+        self.requests = 0
+    def get(self, url):
+        self.requests += 1
+        value = self.bodies[url]
+        if isinstance(value, Exception):
+            raise value
+        return value if isinstance(value, bytes) else json.dumps(value).encode()
+
+
+class UpstreamTests(unittest.TestCase):
+    def setUp(self):
+        self.ledger = m.firmware.load()
+        self.pin_raw = (ROOT / 'manifests/xray-artifacts.json').read_bytes()
+        self.pin = json.loads(self.pin_raw)
+        self.bodies = {m.API + '/tags/v26.11.9': release(), m.API + '/latest': release(),
+                       m.API + '?per_page=20&page=1': [release()]}
+
+    def report(self, selected=()):
+        return m.run('0' * 40, self.ledger, self.pin, self.pin_raw, selected, FixtureFetcher(self.bodies))
+
+    def test_unchanged_and_candidate_and_rollback_are_distinct(self):
+        self.assertEqual(self.report()['status'], 'unchanged')
+        for tag, expected in [('v26.12.1', 'candidate_for_review'), ('v26.9.1', 'rollback_needs_review')]:
+            self.bodies[m.API + '/latest'] = release(tag)
+            r = self.report()
+            self.assertEqual(r['status'], 'review_required')
+            self.assertEqual(r['checks'][1]['status'], expected)
+            self.assertFalse(r['checks'][1]['archive_verified'])
+            self.assertEqual(r['hardware'], 'not_tested')
+            self.assertFalse(r['write_authorized'])
+            self.assertFalse(r['remote_configured'])
+
+    def test_prereleases_never_become_stable(self):
+        self.bodies[m.API + '?per_page=20&page=1'] = [release('v26.12.1', True), release()]
+        r = self.report()
+        self.assertEqual(r['checks'][2]['prereleases'][0]['tag'], 'v26.12.1')
+        self.assertEqual(r['checks'][1]['status'], 'unchanged')
+        self.bodies[m.API + '/latest'] = release('v26.12.1', True)
+        self.assertEqual(self.report()['checks'][1]['status'], 'unverified')
+
+    def test_missing_duplicate_misbound_unuploaded_artifacts(self):
+        cases = []
+        x = release(); x['assets'].pop(); cases.append(x)
+        x = release(); x['assets'].append(x['assets'][0]); cases.append(x)
+        x = release(); x['assets'][0]['browser_download_url'] += '?token=synthetic'; cases.append(x)
+        x = release(); x['assets'][0]['state'] = 'new'; cases.append(x)
+        x = release(); x['assets'][0]['digest'] = 'sha1:' + '0'*40; cases.append(x)
+        for x in cases:
+            with self.assertRaises(m.CheckError): m.release(x)
+
+    def test_strict_version_draft_date_schema_and_duplicate_keys(self):
+        for tag in ('v26.11.9-rc1', 'v26.11.9suffix', '26.11.9', 'v026.11.9', 'v26.11', 'v26.11.9.0'):
+            with self.assertRaises(m.CheckError): m.release(release(tag))
+        for key, bad in [('draft', True), ('prerelease', 0), ('published_at', '2026-99-99T00:00:00Z'), ('assets', {})]:
+            x = release(); x[key] = bad
+            with self.assertRaises(m.CheckError): m.release(x)
+        with self.assertRaises(m.CheckError): m.decode(b'{"draft":true,"draft":false}')
+
+    def test_pinned_digest_and_tag_mismatch_are_unverified(self):
+        for x in (release('v26.12.1'), release()):
+            if x['tag_name'] == 'v26.11.9': x['assets'][0]['digest'] = 'sha256:' + '0'*64
+            self.bodies[m.API + '/tags/v26.11.9'] = x
+            self.assertEqual(self.report()['checks'][0]['status'], 'unverified')
+
+    def test_unknown_error_is_never_unchanged_and_raw_text_never_copied(self):
+        self.bodies[m.API + '/latest'] = b'{"body":"private-operator-sentinel"}'
+        r = self.report()
+        self.assertEqual(r['status'], 'unverified')
+        self.assertNotIn(b'private-operator-sentinel', m.public_bytes(r))
+        self.bodies[m.API + '/latest'] = m.CheckError('rate_limited')
+        self.assertEqual(self.report()['checks'][1]['reason'], 'rate_limited')
+
+    def test_recent_window_duplicate_and_empty_fail_closed(self):
+        for x in ([], [release(), release()], {}, [release()]*21):
+            self.bodies[m.API + '?per_page=20&page=1'] = x
+            self.assertEqual(self.report()['checks'][2]['status'], 'unverified')
+
+    def test_invalid_cli_never_echoes_untrusted_arguments(self):
+        r = subprocess.run([sys.executable, str(ENTRY), '--model', 'private-operator-sentinel'], capture_output=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn(b'private-operator-sentinel', r.stdout + r.stderr)
+        self.assertIn(b'arguments_invalid', r.stderr)
+
+    def archive_source(self):
+        return dict(kind='archive', models=['NC-3812'], channel=None, location='https://osvault.netcraze.ru/NC-3812/5.02/',
+                    facts=['NC-3812_preview_5.02.B.5.0-4.bin'])
+
+    def test_firmware_unchanged_added_removed_and_no_build_label_join(self):
+        s = self.archive_source()
+        raw = b'<a href="/NC-3812/5.02/NC-3812_preview_5.02.B.5.0-4.bin">x</a>'
+        self.assertEqual(m.firmware_delta(s, raw)['status'], 'unchanged')
+        added = raw + b'<a href="/NC-3812/5.02/NC-3812_preview_5.02.B.6.0-0.bin">x</a>'
+        d = m.firmware_delta(s, added)
+        self.assertEqual(d['status'], 'candidate_for_review')
+        self.assertIsNone(d['added'][0]['display_version'])
+        self.assertEqual(d['added'][0]['exact_build'], '5.02.B.6.0-0')
+        d = m.firmware_delta(s, raw.replace(b'5.0-4', b'6.0-0'))
+        self.assertEqual(len(d['removed']), 1)
+        for bad in (b'NC-9999', b'KN-3812'):
+            with self.assertRaises(m.firmware.EvidenceError): m.firmware_delta(s, raw.replace(b'NC-3812', bad))
+        with self.assertRaises(m.firmware.EvidenceError): m.firmware_delta(s, raw.replace(b'preview_', b'canary_'))
+
+    def test_notes_unknown_headings_and_wrong_model_channel_fail_closed(self):
+        s = dict(kind='release_notes', models=['NC-1013'], channel='main', facts=[['5.1.10','2026-11-20'], ['5.1 Beta 4', None]])
+        raw = (ROOT / 'tests/fixtures/firmware/notes-main.html').read_bytes()
+        self.assertEqual(m.firmware_delta(s, raw)['status'], 'unchanged')
+        for old, new in ((b'NDMS</span>&nbsp;5.1.10',b'NDMS</span>&nbsp;5.1 Novel 1'),
+                         (b'NC-1013', b'NC-3812'), (b'Main Channel', b'Preview Channel'),
+                         (b'NDMS</span>&nbsp;5.1.10', b'NetcrazeOS</span>&nbsp;5.2'),
+                         (b'</h3><p>', b'</h3><h3>Firmware 5.2</h3><p>'),
+                         (b'Main Channel', b'Main Channel and Development Channel')):
+            with self.assertRaises((m.CheckError, m.firmware.EvidenceError)): m.firmware_delta(s, raw.replace(old,new))
+
+    def test_sources_come_only_from_dated_ledger(self):
+        all_sources = m.sources(self.ledger)
+        self.assertGreater(len(all_sources), 45)
+        self.assertLess(len(all_sources) + 3, m.MAX_REQUESTS)
+        self.assertTrue(all(s['models'] == ['NC-3812'] for s in m.sources(self.ledger, 'NC-3812')))
+        with self.assertRaises(m.CheckError): m.sources(self.ledger, 'KN-3812')
+        ledger = copy.deepcopy(self.ledger)
+        next(s for s in ledger['sources'] if s['kind'] == 'archive')['location'] = 'https://osvault.netcraze.ru/private?token=synthetic'
+        with self.assertRaises(m.CheckError): m.sources(ledger)
+
+    def test_fresh_process_cli_fixture_report_no_product_test_transport(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'report.json'
+            code = """
+import importlib.util,json,sys
+from pathlib import Path
+s=importlib.util.spec_from_file_location('u',sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
+p=(m.ROOT/'manifests/xray-artifacts.json').read_bytes(); ledger=m.firmware.load()
+m.baseline=lambda: ('0'*40,ledger,json.loads(p),p)
+m.sources=lambda *args: []
+r=json.loads(Path(sys.argv[2]).read_bytes())
+class F:
+ def __init__(self,*a): self.requests=0
+ def get(self,url):
+  self.requests+=1
+  return json.dumps([r] if '?' in url else r).encode()
+m.Fetcher=F
+raise SystemExit(m.main(['--output',sys.argv[3]]))
+"""
+            result = subprocess.run([sys.executable, '-c', code, str(ENTRY), str(FIX), str(output)], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(output.read_bytes())['status'], 'unchanged')
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            result = subprocess.run([sys.executable, '-c', code, str(ENTRY), str(FIX), str(output)], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn(str(output).encode(), result.stdout + result.stderr)
+
+
+class TransportTests(unittest.TestCase):
+    def fetch(self, response, **kwargs):
+        requests = []
+        f = m.Fetcher([m.API + '/latest'], resolver=resolver,
+                      connection_factory=factory_for([response], requests), **kwargs)
+        return f, requests
+
+    def test_exact_https_get_without_auth_and_closes(self):
+        response = Response(body=b'{}', headers={'Content-Length':'2'})
+        f, calls = self.fetch(response)
+        self.assertEqual(f.get(m.API + '/latest'), b'{}')
+        self.assertTrue(response.closed)
+        self.assertEqual(calls[0][0], 'GET')
+        self.assertNotIn('Authorization', calls[0][2])
+        self.assertEqual(f.requests, 1)
+
+    def test_http_rate_limits_redirects_encoding_framing_truncation(self):
+        for status, headers, reason in [(404,{},'http_error'), (429,{},'rate_limited'),(403,{},'rate_limited'),
+            (302,{'Location':'http://127.0.0.1/secret'},'http_error'),(200,{'Content-Length':'99'},'body_truncated'),
+            (200,{'Content-Length':str(m.MAX_BODY+1)},'body_too_large'),(200,{'Content-Encoding':'gzip'},'response_encoding'),
+            (200,{'Content-Length':'2','Transfer-Encoding':'chunked'},'response_framing')]:
+            f, calls = self.fetch(Response(status=status,body=b'{}',headers=headers))
+            with self.assertRaisesRegex(m.CheckError, reason): f.get(m.API + '/latest')
+            self.assertEqual(len(calls), 1)
+
+    def test_destination_dns_tls_and_request_deadline_bounds(self):
+        f, calls = self.fetch(Response())
+        for url in ('http://api.github.com/repos/XTLS/Xray-core/releases/latest', 'https://127.0.0.1/', m.API + '/latest?token=synthetic'):
+            with self.assertRaisesRegex(m.CheckError, 'destination_rejected'): f.get(url)
+        self.assertEqual(calls, [])
+        f.resolver = lambda *a, **k: ['127.0.0.1']
+        with self.assertRaisesRegex(m.CheckError, 'destination_rejected'): f.get(m.API + '/latest')
+        f.resolver = resolver
+        f.factory = mock.Mock(side_effect=RuntimeError('private-sentinel'))
+        with self.assertRaisesRegex(m.CheckError, 'tls_error'): f.get(m.API + '/latest')
+        self.assertEqual(f.factory.call_count, 1)
+        f.requests = m.MAX_REQUESTS
+        with self.assertRaisesRegex(m.CheckError, 'budget_exhausted'): f.get(m.API + '/latest')
+        f.requests = 0; f.total = m.MAX_TOTAL
+        with self.assertRaisesRegex(m.CheckError, 'budget_exhausted'): f.get(m.API + '/latest')
+        f.total = 0; f.deadline = 0
+        with self.assertRaisesRegex(m.CheckError, 'budget_exhausted'): f.get(m.API + '/latest')
+
+    def test_oversize_body_and_dns_error_are_sanitized(self):
+        f, _ = self.fetch(Response(body=b'x'*16))
+        with mock.patch.object(m, 'MAX_BODY', 8):
+            with self.assertRaisesRegex(m.CheckError, 'network_unverified'): f.get(m.API + '/latest')
+        f.resolver = mock.Mock(side_effect=RuntimeError('private-sentinel'))
+        with self.assertRaisesRegex(m.CheckError, '^network_unverified$'): f.get(m.API + '/latest')
+
+
+class DeliveryTests(unittest.TestCase):
+    def test_maintenance_files_excluded_from_runtime_and_portable_gui(self):
+        import routerkit_package_schema as package
+        s = importlib.util.spec_from_file_location('desktop_packaging', ROOT / 'desktop/packaging/build.py')
+        build = importlib.util.module_from_spec(s); s.loader.exec_module(build)
+        names = ['tools/maintenance/upstream_check.py', '.github/workflows/upstream-check.yml',
+                 'tests/test_upstream_check.py', 'tests/fixtures/upstream/xray-release.json',
+                 'docs/upstream-check.md', 'docs/upstream-check.ru.md']
+        for name in names:
+            self.assertFalse(package.allowed_content(name), name)
+            self.assertFalse(build.allowed(name), name)
+        package_source = (ROOT / 'scripts/routerkit_package.py').read_text()
+        self.assertIn('for folder in ("scripts", "templates", "manifests", "routing/services", "assets/panel")', package_source)
+
+    def test_manual_workflow_has_no_polling_secrets_or_mutation_permissions(self):
+        text = (ROOT / '.github/workflows/upstream-check.yml').read_text()
+        self.assertIn('workflow_dispatch:', text)
+        for forbidden in ('schedule:', 'push:', 'pull_request:', 'secrets.', 'contents: write', 'inputs.'):
+            self.assertNotIn(forbidden, text)
+        self.assertIn('contents: read', text)
+        self.assertIn('check_public_data.py', text)
+        self.assertIn('content_findings', text)
+
+
+if __name__ == '__main__':
+    unittest.main()
