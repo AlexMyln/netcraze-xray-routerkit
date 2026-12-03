@@ -266,6 +266,32 @@ class ReleaseEnvelopeTests(unittest.TestCase):
         common[common.index('--trust') + 1] = str(trust_alias)
         self.cli('prepare', '--output', self.root / 'bad-user-alias', common=common, ok=False)
 
+    def test_opt_output_and_temporary_aliases_reject_before_any_write(self):
+        tool = self.tool()
+        alias = self.root / 'opt-alias'
+        alias.symlink_to('/opt', target_is_directory=True)
+        args = SimpleNamespace(mode='prepare', source=self.repo, source_commit=self.commit, trust=self.root / 'trust.json',
+                               version='1.0.0', sequence=1, expires=int(self.expires), package_url=self.common[-1],
+                               output=self.root / 'not-created')
+        for area in ('output', 'temporary', 'cached-temporary'):
+            for target in (Path('/opt/private-parent'), alias / 'private-parent'):
+                with self.subTest(area=area, target_kind='direct' if target.parts[1] == 'opt' else 'alias'):
+                    args.output = target / 'candidate' if area == 'output' else self.root / 'not-created'
+                    with patch.dict(os.environ, {'TMPDIR': str(target) if area == 'temporary' else str(self.root)}), \
+                         patch.object(tool.tempfile, 'tempdir', str(target) if area == 'cached-temporary' else None), \
+                         patch.object(tool.tempfile, 'TemporaryDirectory', side_effect=AssertionError('temporary creation before guard')) as temporary, \
+                         patch.object(tool, 'build') as build, \
+                         patch.object(tool.provision, 'output') as output, \
+                         patch.object(tool.provision, 'write') as write:
+                        with self.assertRaises(tool.InstallError) as rejected:
+                            tool.run(args)
+                        self.assertEqual(rejected.exception.code, 'RELEASE_OPT_MUTATION_FORBIDDEN')
+                        temporary.assert_not_called()
+                        build.assert_not_called()
+                        output.assert_not_called()
+                        write.assert_not_called()
+        self.assertFalse((self.root / 'not-created').exists())
+
     def test_parser_never_echoes_malformed_values_or_unknown_arguments(self):
         sensitive = 'synthetic-sensitive-value-do-not-echo'
         for args in ([sensitive], ['prepare', *self.common, '--output', '/synthetic/private/path', '--unknown', sensitive],

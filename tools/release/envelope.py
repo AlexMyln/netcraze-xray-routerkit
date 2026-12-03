@@ -4,6 +4,7 @@ This POSIX maintenance tool is excluded from runtime/desktop payloads. It never
 imports source candidate modules, downloads, signs, or invokes target operations.
 """
 import argparse
+import contextlib
 import importlib.util
 import os
 from pathlib import Path
@@ -202,15 +203,47 @@ def request(metadata, archive, trust):
                    'archive_sha256': digest(archive), 'trust_sha256': digest(encode(trust))})
 
 
+def reject_opt_mutation(path):
+    """Read-only destination gate, including existing aliases and /opt aliases."""
+    absolute = Path(path).absolute()
+    resolved = absolute.resolve(strict=False)
+    roots = {Path('/opt'), Path('/opt').resolve(strict=False)}
+    require(not any(candidate == root or root in candidate.parents
+                    for candidate in (absolute, resolved) for root in roots),
+            'RELEASE_OPT_MUTATION_FORBIDDEN')
+    return resolved
+
+
+@contextlib.contextmanager
+def workspace():
+    # gettempdir() may probe candidates with writes. Select/validate first, then
+    # pin tempfile's default too so nested client verifiers use this same parent.
+    selected = tempfile.tempdir
+    if selected is None:
+        selected = next((os.environ[name] for name in ('TMPDIR', 'TEMP', 'TMP') if os.environ.get(name)), '/tmp')
+    parent = reject_opt_mutation(os.fsdecode(selected))
+    fd = directory(parent)
+    os.close(fd)
+    previous = tempfile.tempdir
+    tempfile.tempdir = str(parent)
+    try:
+        with tempfile.TemporaryDirectory(prefix='routerkit-release-', dir=parent) as temporary:
+            # Canonicalize only tool-owned paths; user inputs stay no-follow.
+            yield reject_opt_mutation(Path(temporary).resolve(strict=True))
+    finally:
+        tempfile.tempdir = previous
+
+
 def run(args):
+    # Reject forbidden destinations before any directory creation or build.
+    if args.mode != 'verify':
+        reject_opt_mutation(args.output)
     # Authority and all release expectations are supplied outside the candidate.
     trust_data = read(args.trust, 16384)
     trust = package.schema.validate_trust(trust_data)
     pins = {k: getattr(args, k) for k in ('source_commit', 'version', 'sequence', 'expires', 'package_url')}
     require(pins['sequence'] >= trust['minimum_sequence'], 'RELEASE_SEQUENCE_FLOOR')
-    with tempfile.TemporaryDirectory(prefix='routerkit-release-') as temporary:
-        # Resolve only this tool-owned temporary path; user inputs stay no-follow.
-        base = Path(temporary).resolve(strict=True)
+    with workspace() as base:
         blobs, value = build(args.source, pins, base)
         metadata = read(base / 'package/release.json', package.MAX_FILE)
         archive = read(base / 'package/routerkit.tar')

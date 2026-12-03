@@ -14,7 +14,9 @@ including private directory/file modes; extra files, directories and links are
 rejected. Copied signatures, trust and application data are rebound to the
 validated independent inputs before publication. Only tool-owned temporary paths
 are canonicalized; user-provided aliases remain forbidden. Argument errors return
-a fixed code without echoing raw values or paths. A failed command returns nonzero; no output means no completed result.
+a fixed code without echoing raw values or paths. Destination and temporary
+parents under `/opt`, including aliases, are rejected before creation; the
+approved temporary parent also bounds nested client-verifier temporaries. A failed command returns nonzero; no output means no completed result.
 After an interrupted command, inspect before retrying with a new output path.
 
 All three commands require these independent expectations:
