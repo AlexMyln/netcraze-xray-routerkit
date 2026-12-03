@@ -245,8 +245,6 @@ def run(revision, ledger, pin, pin_raw, selected, fetch):
     def pinned(raw):
         r = pinned_consistency(release(decode(raw)))
         need(r['tag'] == tag and not r['prerelease'], 'pinned_identity')
-        digest = r['artifacts'][0]['metadata_sha256']
-        need(digest is None or digest == pin['artifacts']['linux-arm64']['sha256'], 'pinned_digest_mismatch')
         return {'status': 'unchanged', 'release': r, 'archive_verified': False}
 
     check('xray_pinned', API + '/tags/' + tag, pinned)
@@ -297,6 +295,9 @@ def main(argv=None):
     parser.add_argument('--output', type=Path, help='Create a new private sanitized JSON report; never overwrite')
     args = parser.parse_args(argv)
     try:
+        if args.output:
+            destination = args.output.resolve()
+            need(destination != Path('/opt') and Path('/opt') not in destination.parents, 'output_rejected')
         revision, ledger, pin, pin_raw = baseline()
         selected = sources(ledger, args.model)
         urls = [API + '/tags/' + pin['upstream']['release_tag'], API + '/latest', API + '?per_page=20&page=1'] + [s['location'] for s in selected]

@@ -9,7 +9,7 @@ python3 -m unittest tests.test_upstream_check -v
 python3 tools/maintenance/upstream_check.py --output upstream-report.json
 ```
 
-Выходной файл не должен существовать; создаётся с режимом 0600. Без `--output`
+Выходной файл не должен существовать; пути внутри `/opt` запрещены; создаётся с режимом 0600. Без `--output`
 санитизированный JSON поступает в stdout. `--model NC-3812` ограничивает firmware
 источники одной моделью. Произвольных URL, credentials, router transport, fixture
 или bypass options нет. Raw cache не сохраняется; отдельно полученные страницы

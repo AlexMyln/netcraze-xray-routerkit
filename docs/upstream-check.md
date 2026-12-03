@@ -9,7 +9,7 @@ python3 -m unittest tests.test_upstream_check -v
 python3 tools/maintenance/upstream_check.py --output upstream-report.json
 ```
 
-The output must not exist. It is created with mode 0600. Omit `--output` for
+The output must not exist; paths resolving beneath `/opt` are rejected. It is created with mode 0600. Omit `--output` for
 sanitized JSON on stdout; `--model NC-3812` limits firmware sources to that model.
 There is no custom URL, credential, router transport, fixture or bypass option.
 No raw response cache is written. Keep any independently captured pages private.

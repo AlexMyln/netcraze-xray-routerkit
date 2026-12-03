@@ -127,6 +127,19 @@ class UpstreamTests(unittest.TestCase):
         self.assertNotIn(b'private-operator-sentinel', r.stdout + r.stderr)
         self.assertIn(b'arguments_invalid', r.stderr)
 
+    def test_output_never_writes_opt_even_when_caller_has_permissions(self):
+        with mock.patch.object(m, 'baseline') as baseline, mock.patch.object(m.os, 'open') as opening:
+            with mock.patch('sys.stdout'):
+                self.assertEqual(m.main(['--output', '/opt/upstream-report.json']), 2)
+            baseline.assert_not_called()
+            opening.assert_not_called()
+        with tempfile.TemporaryDirectory() as tmp:
+            link = Path(tmp) / 'alias'
+            link.symlink_to('/opt', target_is_directory=True)
+            with mock.patch.object(m, 'baseline') as baseline, mock.patch('sys.stdout'):
+                self.assertEqual(m.main(['--output', str(link / 'report.json')]), 2)
+                baseline.assert_not_called()
+
     def archive_source(self):
         return dict(kind='archive', models=['NC-3812'], channel=None, location='https://osvault.netcraze.ru/NC-3812/5.02/',
                     facts=['NC-3812_preview_5.02.B.5.0-4.bin'])
