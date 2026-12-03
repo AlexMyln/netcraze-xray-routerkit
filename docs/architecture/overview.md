@@ -106,10 +106,29 @@ a journal phase written by the real updater, interrupts only that owned child,
 then checks frozen fresh-process recovery and the complete synthetic tuple.
 Unknown run/recovery outcomes prohibit replay.
 
-This is host-filesystem/process evidence, not a hardware fault harness. No
-target instrumentation, transport, arbitrary PID/command, journal fabrication,
-router USB durability or boot/traffic acceptance is supplied. Current hardware
-cells and production trust/channel/release remain open.
+The workstation lab supplies host-filesystem/process evidence only. The separate
+[target-only adapter](../hardware/target-updater-fault.md) supplies source for one
+signed offline update on an accepted isolated Linux/root/arm64 runtime. It binds
+the independently reviewed plan/source/tuple/storage/recovery, sealed inputs,
+window and owned child to the durable phase. Frozen recovery retains an explicit
+service-start handoff. Target execution and physical USB/power-loss/boot/client
+acceptance remain not_tested.
+
+## Offline delivery and manual upstream checks
+
+The [runtime envelope producer](../release-preparation.md) implements offline
+prepare/assemble/verify with canonical Git bytes, independent public pins and
+an external detached signature. Exact private inventories and existing client
+validators stay mandatory. No signer/private-key input, network, target
+execution, authority creation or release publication is supplied.
+
+The [manual upstream checker](../upstream-check.md) compares bounded official
+metadata with committed pins and the dated ledger's reviewed scope. Unknown
+evidence stays unverified; drift is only a review candidate and archive bytes
+are not verified. CLI/workflow_dispatch has no schedule or automatic pin,
+ledger or PR update. Neither tool expands firmware support, provisions a
+production release or starts item 7. Actual native remote execution and
+CrazeDNS upstream trust remain absent.
 
 ## Desktop storage, native TLS and committed builds
 

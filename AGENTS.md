@@ -476,16 +476,32 @@ upstream CA/name validation, authentication or protected origin enrollment is
 absent, report configured=false and the exact handoff. Cancelling intent is
 not disabling exposure owned elsewhere. No cloud/domain enablement is implicit.
 
-The [POSIX fault lab](docs/hardware/canary-fault-harness.md) and bounded campaign
-plans are source-only. Its owned synthetic child is not a target executor.
-Never attach it to a router/PID/transport or fabricate a durable journal.
-Unknown outcomes prohibit replay. Actual target phase instrumentation, isolated
-hardware/USB/power-loss/client/boot evidence and reviewed acceptance remain
-required; no synthetic receipt may populate the hardware ledger.
+The [POSIX synthetic lab](docs/hardware/canary-fault-harness.md) remains a
+workstation process experiment. Never attach that synthetic lab to a router,
+PID or transport or fabricate a durable journal. Unknown outcomes prohibit
+replay in both tools. The separate [target-only fault adapter](docs/hardware/target-updater-fault.md)
+is source for one signed offline update on an accepted isolated Linux/root/arm64
+runtime. Require independently reviewed plan/source/tuple/storage/recovery
+bindings, sealed inputs, a bounded window and durable intent; interrupt only
+its owned child. Keep frozen recovery and the service-start handoff. Hardware
+remains not_tested; source or synthetic receipts cannot populate the ledger.
+
+The [offline runtime envelope producer](docs/release-preparation.md) uses
+independent public pins and an external detached signature. It has no signer,
+private-key input, network, target operation, authority creation or publication.
+Preserve private exact inventories, original-authority copy verification,
+atomic no-overwrite outputs and the no-/opt mutation boundary. Publication
+checks must ignore Git replacement refs, like source builds.
+
+The [manual upstream checker](docs/upstream-check.md) compares bounded metadata
+only. Its workflow_dispatch has no schedule. No report proves archive-byte
+verification or firmware support, or authorizes automatic pin/ledger/PR writes
+or a release. Unknown or changed evidence requires review; hardware and remote
+gates remain.
 
 The [dated source reconciliation](docs/reviews/continuation-source.md) separates
 these merged source contracts from remaining provisioning and hardware gates.
 Desktop CA-issued leaf trust does not prove native CrazeDNS upstream trust,
 remote request/planning does not implement native remote access, and the
-source-only process lab does not supply target fault instrumentation. Production
+source-only process lab remains separate from untested target adapter source. Production
 provisioning, channel/package/release and roadmap item 7 remain outside this work.
