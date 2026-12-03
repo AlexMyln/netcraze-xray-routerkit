@@ -1,0 +1,46 @@
+# Этап RouterKit и следующая приёмка
+
+[English](2026-12-04-stage-freeze.md) · [План](../roadmap.ru.md) · [Сверка source от 2026-12-03](continuation-source.ru.md)
+
+Этот checkpoint фиксирует текущее состояние документации. Это не отчёт о роутере, не выпуск и не разрешение работать с роутером.
+
+## Границы доказательств
+
+Рассматриваемая базовая ревизия source — точно [7f75d578d1d615b394f6c522005bb23e1d649332](https://github.com/AlexMyln/netcraze-xray-routerkit/commit/7f75d578d1d615b394f6c522005bb23e1d649332), main на 2026-12-03. Эта ветка содержит только документационные изменения от этой ревизии. Приведённые ниже доказательства source и сборки относятся только к указанному head; их нельзя переносить на более поздний source или считать доказательством работы на железе.
+
+На этом head [CI run 47138867647](https://github.com/AlexMyln/netcraze-xray-routerkit/actions/runs/47138867647) и [Desktop installer run 47138867234](https://github.com/AlexMyln/netcraze-xray-routerkit/actions/runs/47138867234) завершились успешно с первой попытки 2026-12-03. Артефакты Windows и Linux независимо сверили с raw Git: точно совпали 76 runtime-файлов, 6 bootstrap-файлов, оба dependency lock и frozen control-v1. Production provisioning отсутствует. При независимой проверке содержимого бинарники не запускались; smoke packaged window выполнялся в CI. Это доказывает свойства source и сборки, но не работу на роутере.
+
+[Матрица firmware evidence от 2026-12-01](../hardware/firmware-compatibility.ru.md) содержит датированный source review 40 продуктов и отмечает 9 source candidates. Candidate не означает аппаратную приёмку. Матрица фиксирует runtime 137b4a8 и предшествует desktop source 6.1; это не актуальный перечень поддерживаемых прошивок.
+
+## Что реализовано в source
+
+- PR #56, #57, #59 и #61–#73 слиты к этой базовой ревизии. Последние commits source: [#70](https://github.com/AlexMyln/netcraze-xray-routerkit/commit/07e149f7f7deb72220cee8f010a034b84af45ca0), [#71](https://github.com/AlexMyln/netcraze-xray-routerkit/commit/f0d6cf54a9cf544b1235aa1809bda7d63760970d), [#72](https://github.com/AlexMyln/netcraze-xray-routerkit/commit/5bb7ef71a0dbae49218b70cefb3c78c9348958fa) и документационный baseline [#73](https://github.com/AlexMyln/netcraze-xray-routerkit/commit/7f75d578d1d615b394f6c522005bb23e1d649332).
+- RouterKit принимает только JSON-профили, включая legacy vnext и flat settings. URI, text, Base64 и старый wizard удалены. В репозитории закреплён Xray v26.11.9 от 2026-12-01; этот checkpoint не утверждает, что это последняя версия на 2026-12-04.
+- Signed updater transaction, локальная VPN/update панель, native planning и проверка выбранных клиентов, а также их границы восстановления реализованы в source. Production update trust/channel/package не provisioned.
+- Offline envelope producer и ограниченный manual upstream metadata checker — исходные инструменты. Они не создают production authority или release; у checker нет расписания и автоматических изменений pin/ledger/PR.
+- POSIX fault lab синтетическая. Отдельный target-only updater adapter существует только в source и не запускался на роутере.
+- Desktop installer остаётся diagnostic/source-synthetic preview. Production provisioning и acceptance конкретных hardware operations отсутствуют.
+- Текущая подготовка optional remote доступа ограничена защищёнными consent/intent и read-only plan. Статус остаётся configured=false: нет native executor, доказанного native upstream CA/name/authentication contract и защищённого external-origin enrollment.
+
+## Аппаратные факты и открытая приёмка
+
+У default 5.1.5, исторических наблюдений 5.1.6 и явного native syntax contract 5.1.8 разные границы доказательств. Ни одно из них не подтверждает текущую полную приёмку runtime, panel, desktop или client routing для каждой firmware. На этом этапе точная приёмка текущего роутера не проводилась. Не подтверждены live USB и /opt, Entware и pinned Xray, JSON traffic, выбранные native client policies, panel/update rollback, desktop provisioning, target power-loss recovery и remote access.
+
+Issues [#5](https://github.com/AlexMyln/netcraze-xray-routerkit/issues/5) и [#16](https://github.com/AlexMyln/netcraze-xray-routerkit/issues/16) остаются открытыми. Аппаратные пункты checklist не менялись.
+
+## Следующий практический этап: контролируемая приёмка на роутере
+
+Это порядок перехода к owning runbooks. Он не разрешает записи, перезагрузку, разрушительные операции с USB, применение пакета обновления или fault injection. Начинать можно только в отдельно согласованной сессии контролируемой аппаратной приёмки. Используй уже принятый checkpoint восстановления, если он применим; не создавай несвязанные или повторные объёмные backups.
+
+1. **Связать точную цель и путь восстановления.** Зафиксировать модель, channel, отображаемую версию firmware и точный build, identity RouterKit/runtime и identity выбранного USB device/partition. Сверить точный tuple и операцию с [датированной firmware matrix](../hardware/firmware-compatibility.ru.md), [ограниченным acceptance packet](../hardware/firmware-canary.ru.md) и [canary checklist](../hardware/netcraze-canary-checklist.ru.md). До любой записи подтвердить штатный management/network и принятый способ восстановления из сохранённой конфигурации. Неизвестный tuple или недоказанный recovery останавливают соответствующую операцию.
+2. **Принять runtime, storage, profiles и выбранные клиенты.** Следовать [live-install runbook](../live-install-runbook.ru.md) и [инструкции восстановления](../restore.ru.md). Проверить, что выбранный внешний EXT4 device смонтирован по буквальному /opt, используются trusted /opt-scoped opkg и путь aarch64, проверены identity/version pinned Xray, protected JSON source, сгенерированная и сохранённая конфигурация, runtime health, принадлежность listeners только на loopback, обязательные direct/per-profile HTTPS и autostart. Если нужны правила по устройствам, проверять только явно выбранные registered clients через native Proxy interfaces и policies; для остальных подтвердить штатный путь. Проверить реальные DNS и HTTPS выбранных клиентов и обычную сеть. Если сессия включает проверку загрузки, выполнить разрешённую контролируемую перезагрузку по owning runbook; уже данное разрешение повторно не запрашивать.
+3. **Принять panel и поведение updater.** Использовать [руководство панели](../panel.ru.md), [контракт update transaction](../architecture/update-transaction.ru.md) и [руководство обновлений](../update.ru.md). Проверить LAN setup/status панели и поддерживаемые VPN/client operations. Для аппаратной проверки apply/rollback нужны независимо принятые trust цели и точные подписанные тестовые артефакты; updater также принимает заранее подготовленные offline inputs. Подготовка такого доверия/материалов и разрешение изолированной проверки — отдельные условия. Эта проверка не создаёт production channel и не разрешает выпуск.
+4. **Переходить к desktop только после независимого прохождения его gates.** [Desktop contract](../desktop-installer.ru.md), [native/seed contract](../architecture/native-seed.ru.md) и [offline provisioning](../install-bundle-provisioning.ru.md) требуют независимо принятого seed/runtime trust provisioning, подписанных материалов, acceptance точной модели/build и отдельного принятия каждой native operation. До этого desktop остаётся diagnostic/source-synthetic; его write path остаётся недоступным.
+5. **Remote доступ рассматривать как позднюю необязательную возможность.** Текущий [remote panel contract](../panel-remote-access.ru.md) даёт только consent/intent и read-only planning. Plan или проверка этого source path не означает работающий remote executor. Проверять remote configuration можно после появления executor и независимого доказательства точного native upstream CA, hostname, authentication и external-origin trust contract.
+6. **Изолировать физические USB и power-loss проверки.** Использовать [target fault adapter](../hardware/target-updater-fault.ru.md), [границы synthetic lab](../hardware/canary-fault-harness.ru.md) и restore guide с отдельно проверенным target-only plan, точным storage/recovery binding и ограниченным fault window. Адаптер прерывает только собственный процесс updater и не выполняет отключение USB или питания. Он не запускался на реальном железе; synthetic results не являются router evidence. Разрушительная работа с носителем и power-loss testing — отдельные операции с отдельной приёмкой.
+
+## Необязательная отложенная работа
+
+Девять дополнительных предложений — необязательные задачи, не blockers для первой контролируемой аппаратной приёмки и не новая обязательная очередь функций: (1) VPN watchdog diagnostics; (2) плановая проверка upstream; (3) clean-host QA Windows/Linux; (4) fuzzing некорректных данных; (5) нагрузка и память; (6) безопасный diagnostic report; (7) SBOM, dependency и CI pin review; (8) дополнительный UX, схемы и иллюстрации; (9) дизайн процесса release. Возвращаться к ним стоит, если аппаратные evidence выявят конкретный defect или оператор отдельно выберет такой scope.
+
+Подробные границы source приведены в [сверке от 2026-12-03](continuation-source.ru.md) и [плане](../roadmap.ru.md). Этот документационный freeze не означает запуск тестов или появление новых аппаратных evidence.

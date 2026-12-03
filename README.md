@@ -100,7 +100,7 @@ See [architecture and limits](docs/architecture/overview.md) and [recovery instr
 
 ## Compatibility evidence
 
-The [platform and firmware audit](docs/hardware/platform-compatibility.md) is dated static research, not a live catalog or a blanket hardware support claim. Historical NC-3812/NetcrazeOS 5.1.5 installation and subscription evidence has its own [scope and limits](docs/architecture/overview.md#compatibility-evidence). Neither a successful offline suite nor documentation maintenance proves newer firmware or the full current checkout on hardware. A wider NetcrazeOS matrix remains planned.
+The [platform and firmware audit](docs/hardware/platform-compatibility.md) is dated static research, not a live catalog or a blanket hardware support claim. Historical NC-3812/NetcrazeOS 5.1.5 installation and subscription evidence has its own [scope and limits](docs/architecture/overview.md#compatibility-evidence). Neither a successful offline suite nor documentation maintenance proves newer firmware or the full current checkout on hardware. The [2026-12-01 firmware evidence matrix](docs/hardware/firmware-compatibility.md) records source review for 40 products and marks 9 source candidates; candidates are not accepted hardware. Expansion of exact hardware acceptance remains open. See the [current stage and next controlled router acceptance](docs/reviews/2026-12-04-stage-freeze.md).
 
 ## Public repository
 
