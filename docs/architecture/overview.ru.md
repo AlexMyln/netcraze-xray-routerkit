@@ -106,10 +106,29 @@ plans восстанавливают owning firmware packet, оставляют 
 child и проверяет frozen fresh-process recovery и полный synthetic tuple.
 Unknown run/recovery outcomes запрещают replay.
 
-Это evidence файловой системы/process хоста, а не hardware fault harness.
-Target instrumentation, transport, произвольные PID/command, подделка journal,
-router USB durability и boot/traffic acceptance не предоставляются. Current
-hardware cells и production trust/channel/release остаются открытыми.
+Workstation lab даёт только evidence файловой системы/process хоста. Отдельный
+[target-only adapter](../hardware/target-updater-fault.ru.md) предоставляет source
+для одного signed offline update на принятом isolated Linux/root/arm64 runtime.
+Он связывает независимо рассмотренные plan/source/tuple/storage/recovery,
+sealed inputs, окно и owned child с durable phase. Frozen recovery сохраняет
+явный service-start handoff. Target execution и physical USB/power-loss/boot/
+client acceptance остаются not_tested.
+
+## Offline delivery и ручная upstream проверка
+
+[Runtime envelope producer](../release-preparation.ru.md) реализует offline
+prepare/assemble/verify с canonical Git bytes, независимыми public pins и внешней
+detached signature. Точный private inventory и прежние client validators
+обязательны. Нет signer/private-key input, сети, target execution, создания
+authority или публикации release.
+
+[Manual upstream checker](../upstream-check.ru.md) сравнивает ограниченные
+официальные metadata с committed pins и reviewed scope датированного ledger.
+Unknown evidence остаётся unverified; drift является только кандидатом на ревью,
+archive bytes не проверяются. CLI/workflow_dispatch не создаёт schedule и не
+обновляет автоматически pin, ledger или PR. Эти инструменты не расширяют
+firmware support, не создают production release и не начинают пункт 7.
+Actual native remote execution и CrazeDNS upstream trust остаются отсутствующими.
 
 ## Desktop storage, native TLS и committed builds
 
