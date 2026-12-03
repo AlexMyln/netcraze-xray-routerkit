@@ -59,6 +59,39 @@ class PublicDataGuardTests(unittest.TestCase):
         self.commit()
         self.assertIn("github-token", self.rules())
 
+    def historical_secret(self):
+        clean = self.git('rev-parse', 'HEAD').decode().strip()
+        self.write('notes.txt', self.token())
+        self.commit()
+        commit = self.git('rev-parse', 'HEAD').decode().strip()
+        blob = self.git('rev-parse', 'HEAD:notes.txt').decode().strip()
+        (self.root / 'notes.txt').unlink()
+        self.commit()
+        self.assertEqual(self.git('status', '--porcelain'), b'')
+        self.assertIn('github-token', self.rules())
+        return clean, commit, blob
+
+    def test_commit_replace_cannot_hide_deleted_historical_secret(self):
+        clean, commit, _ = self.historical_secret()
+        self.git('replace', commit, clean)
+        self.assertIn('github-token', self.rules())
+
+    def test_blob_replace_cannot_hide_deleted_historical_secret(self):
+        clean, _, blob = self.historical_secret()
+        safe = self.git('rev-parse', clean + ':README.md').decode().strip()
+        self.git('replace', blob, safe)
+        self.assertIn('github-token', self.rules())
+
+    def test_tag_replace_cannot_hide_original_identity_and_message(self):
+        env = dict(self.env, GIT_COMMITTER_EMAIL='fixture' + '@mailbox.invalid')
+        self.git('tag', '-a', 'original', '-m', self.token().decode(), env=env)
+        self.git('tag', '-a', 'replacement', '-m', 'Public replacement')
+        original = self.git('rev-parse', 'refs/tags/original').decode().strip()
+        replacement = self.git('rev-parse', 'refs/tags/replacement').decode().strip()
+        self.git('replace', original, replacement)
+        self.assertIn('tag-email-must-be-github-noreply', self.rules())
+        self.assertIn('github-token', self.rules())
+
     def test_other_branch_is_scanned(self):
         self.git("switch", "-q", "-c", "other")
         self.write("notes.txt", self.token())
