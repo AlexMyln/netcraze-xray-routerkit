@@ -4,6 +4,8 @@
 
 These operational guides describe the current repository behavior. Commands that apply runtime changes run on the target router's Entware shell, never on an operator workstation's `/opt`. Native MCP/RMM transport and runtime execution are separate capabilities.
 
+The [2026-12-04 stage checkpoint](reviews/2026-12-04-stage-freeze.md) records completed source work, remaining gates and the next controlled router acceptance. Additional suggestions are deferred; this index authorizes no router operation.
+
 | Task | Guide |
 |---|---|
 | Understand components and rollback boundaries | [Architecture and limits](architecture/overview.md) |
@@ -20,6 +22,10 @@ These operational guides describe the current repository behavior. Commands that
 | Work as an external agent | [Agent contract](../AGENTS.md) |
 | See planned work | [Roadmap](roadmap.md) |
 | Check exact firmware evidence and prepare a canary | [2026-12-01 firmware matrix](hardware/firmware-compatibility.md) · [Acceptance packet](hardware/firmware-canary.md) |
+| Operate the VPN/update panel | [Panel](panel.md) · [optional remote preparation](panel-remote-access.md) |
+| Prepare an offline release envelope | [Preparation and verification](release-preparation.md) |
+| Review upstream metadata | [Manual checker](upstream-check.md) |
+| Plan isolated updater process-fault tests | [Target-only adapter](hardware/target-updater-fault.md) · [synthetic lab](hardware/canary-fault-harness.md) |
 
 - [JSON input and installed migration](json-profiles.md).
 
@@ -44,7 +50,6 @@ These are evidence records or development tools, not current blanket support cla
 
 A static candidate, offline PASS, historical installation, target-side SOCKS probe and real selected-client acceptance prove different things. Carry their dates, model/build and limits into any support statement.
 
-- [Entware VPN / updates panel](panel.md)
 
 - [Windows/Linux graphical first-install preview (6.1)](desktop-installer.md) and [architecture](architecture/desktop-installer.md).
 - [Offline bundle provisioning](install-bundle-provisioning.md) and [PR #65 coordinator review packet](reviews/first-install-6.1.md).

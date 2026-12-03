@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Offline tools and stage checkpoint (2026-12-04)
+
+- Document the [offline runtime envelope producer](docs/release-preparation.md): independent public pins, external detached signature and existing client verification; no signer, production authority or release publication.
+- Document the [manual upstream metadata checker](docs/upstream-check.md), without a schedule or automatic pin/ledger/PR updates.
+- Document the separate [target-only updater fault adapter](docs/hardware/target-updater-fault.md), its owned-process interruption and frozen recovery boundaries; no real target run or physical-fault acceptance.
+- Record the [completed source stage and next controlled router acceptance](docs/reviews/2026-12-04-stage-freeze.md); additional suggestions remain optional and deferred.
+
 ### Entware VPN/update panel (source readiness, 2026-12-01)
 
 - Add light/dark theme switching with a soft slate palette and a remembered
@@ -34,12 +41,12 @@ All notable changes to this project will be documented in this file.
 ### Documentation
 - Synchronized RU/EN entry points, installation, subscription, maintenance, recovery and troubleshooting with current runtime behavior.
 - Documented separate rollback boundaries, actual profile/FD verification, target execution versus native transport, and copied-worker lifecycle.
-- Added a documentation index and current architecture; separated the planned updater/panel/NetcrazeOS matrix from implemented capabilities and dated hardware evidence.
+- Added a documentation index and current architecture; distinguished implemented updater/panel/source firmware evidence from dated hardware records and remaining production/hardware acceptance.
 
 ### Installation and runtime fixes
 - Shared the bounded high-FD socket scanner across core, standalone subscription worker and copied bundle; retained the fail-closed 4096-entry bound.
 - Healthcheck discovers the actual one-to-three-profile set and fails on process/listener ownership or required HTTPS errors without printing helper output.
-- Stage the complete config directory and persisted routing before validation/publication; restore configs/init state on apply errors, manually start and verify runtime before healthcheck, and keep autostart gated on healthcheck. New backup checkpoints/archives are private.
+- Stage the complete config directory and persisted routing before validation/publication; restore configs/init state on apply errors, start/restart and verify Xray as part of installation before healthcheck, and keep autostart gated on healthcheck. New backup checkpoints/archives are private.
 
 ### Subscription refresh
 - Added `routerkit subscription configure|run|enable|disable|status`: protected HTTPS source retention, exact node-name bindings and an on-router Entware cron job every two hours.

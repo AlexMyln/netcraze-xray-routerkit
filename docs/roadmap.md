@@ -4,6 +4,8 @@
 
 This roadmap distinguishes merged source, pending source work and hardware/release gates. It authorizes no router operation. See the [2026-12-03 reconciliation](reviews/continuation-source.md) for owning evidence and backlog scope.
 
+The next practical stage is controlled acceptance on an exact router, as indexed in the [2026-12-04 stage checkpoint](reviews/2026-12-04-stage-freeze.md). The nine additional suggestions are optional and deferred; they are not a required feature queue before that first hardware pass. Existing trust, operation-specific acceptance and release gates remain in force.
+
 1. **Current correctness source is merged.** Subscription refresh, the shared high-FD verifier, mandatory healthcheck and staged config installation retain their operation-specific recovery boundaries. Offline/CI evidence is not hardware acceptance.
 2. **Keep documentation and backlog current.** RU/EN guides and the agent contract describe existing commands. The legacy wizard is retired; from-zero documentation is delivered. Optional watchdog scheduling and demo manual-UI illustrations remain separate open follow-ups. Complete-flow, native executable, live discovery and hardware acceptance issues remain open.
 3. **Pinned Xray and JSON-only input are implemented in source.** Xray v26.11.9 was pinned on 2026-12-01. Both vnext/flat, supported JSON transports, exact identities and [installed JSON migration](json-profiles.md) have offline/synthetic coverage. URI/text/Base64 and the legacy wizard are removed. Current router acceptance remains separate.

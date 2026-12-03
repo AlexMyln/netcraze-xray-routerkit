@@ -4,6 +4,8 @@
 
 Рабочие инструкции описывают текущее поведение репозитория. Команды изменения runtime выполняются в Entware shell целевого роутера, а не в `/opt` рабочей станции. Native MCP/RMM transport и выполнение runtime — разные возможности.
 
+[Фиксация этапа от 2026-12-04](reviews/2026-12-04-stage-freeze.ru.md) описывает выполненную работу, оставшиеся ограничения и следующую контролируемую проверку на роутере. Дополнительные предложения отложены; этот указатель не разрешает операции на роутере.
+
 | Задача | Инструкция |
 |---|---|
 | Понять компоненты и границы отката | [Архитектура и ограничения](architecture/overview.ru.md) |
@@ -20,6 +22,10 @@
 | Работать внешним агентом | [Агентский контракт](../AGENTS.md) |
 | Посмотреть будущие работы | [План](roadmap.ru.md) |
 | Проверить exact firmware evidence и подготовить canary | [Матрица 2026-12-01](hardware/firmware-compatibility.ru.md) · [Acceptance packet](hardware/firmware-canary.ru.md) |
+| Управлять VPN и обновлениями через панель | [Панель](panel.ru.md) · [подготовка optional remote-доступа](panel-remote-access.ru.md) |
+| Подготовить offline release envelope | [Подготовка и проверка](release-preparation.ru.md) |
+| Сверить upstream metadata | [Ручная проверка](upstream-check.ru.md) |
+| Планировать изолированные проверки прерывания updater | [Target-only adapter](hardware/target-updater-fault.ru.md) · [synthetic lab](hardware/canary-fault-harness.ru.md) |
 
 - [JSON-ввод и миграция установленного JSON](json-profiles.ru.md).
 
