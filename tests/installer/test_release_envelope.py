@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'desktop')]
@@ -25,7 +27,7 @@ class ReleaseEnvelopeTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='routerkit-release-test-')
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.repo = self.root / 'repo'
         subprocess.run(['git', 'clone', '-q', '--shared', str(ROOT), str(self.repo)], check=True)
         self.commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=self.repo).decode().strip()
@@ -177,6 +179,105 @@ class ReleaseEnvelopeTests(unittest.TestCase):
         target = self.write('real-trust', data)
         trust.symlink_to(target)
         self.cli('verify', '--candidate', bundle, ok=False)
+
+    def tool(self):
+        spec = importlib.util.spec_from_file_location('release_review_tool', ROOT / 'tools/release/envelope.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_exact_candidate_inventory_rejects_extra_files_directories_and_links(self):
+        bundle = self.assemble()
+        request = self.root / 'request'
+        for candidate, mode in ((request, 'assemble'), (bundle, 'verify')):
+            for name, kind in (('operator-notes.txt', 'file'), ('application/private.key', 'file'),
+                               ('application/test-authority', 'file'), ('unexpected', 'directory'),
+                               ('application/seed-bootstrap/extra', 'symlink'),
+                               ('application/public-runtime/scripts/extra', 'hardlink')):
+                with self.subTest(mode=mode, name=name):
+                    path = candidate / name
+                    if kind == 'file':
+                        path.write_bytes(b'synthetic private notes')
+                        path.chmod(0o600)
+                    elif kind == 'directory':
+                        path.mkdir(mode=0o700)
+                    elif kind == 'symlink':
+                        path.symlink_to(candidate / 'release.json')
+                    else:
+                        os.link(candidate / 'release.json', path)
+                    try:
+                        extra = ['--signature', self.root / 'signature', '--output', self.root / 'rejected'] if mode == 'assemble' else []
+                        self.cli(mode, '--candidate', candidate, *extra, ok=False)
+                        self.assertFalse((self.root / 'rejected').exists())
+                    finally:
+                        path.rmdir() if kind == 'directory' else path.unlink()
+                        if (self.root / 'rejected').exists():
+                            shutil.rmtree(self.root / 'rejected')
+        directory = bundle / 'application/seed-bootstrap'
+        directory.chmod(0o755)
+        self.cli('verify', '--candidate', bundle, ok=False)
+
+    def test_copied_authority_signature_and_application_are_bound_before_publish(self):
+        request = self.prepare()
+        signature = self.key.sign((request / 'release.json').read_bytes())
+        self.write('signature', signature)
+        tool = self.tool()
+        other = Ed25519PrivateKey.generate()
+        der = other.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
+        other_trust = {**self.trust, 'public_key_der': der.hex(), 'fingerprint': digest(der)}
+        args = SimpleNamespace(mode='assemble', source=self.repo, source_commit=self.commit, trust=self.root / 'trust.json',
+                               version='1.0.0', sequence=1, expires=int(self.expires), package_url=self.common[-1],
+                               candidate=request, signature=self.root / 'signature', output=self.root / 'rejected')
+        original = tool.provision.write
+        for corruption in ('authority-pair', 'application'):
+            with self.subTest(corruption=corruption):
+                def write(root, relative, data):
+                    original(root, relative, data)
+                    if '.routerkit-provision-' not in str(root):
+                        return
+                    if corruption == 'authority-pair' and relative == 'trust.json':
+                        (root / 'trust.json').write_bytes(encode(other_trust))
+                        (root / 'release.sig').write_bytes(other.sign((request / 'release.json').read_bytes()))
+                    elif corruption == 'application' and relative.endswith('public-runtime/scripts/routerkit.py'):
+                        (root / relative).write_bytes(b'changed copy')
+                try:
+                    with patch.object(tool.provision, 'write', write):
+                        with self.assertRaises((tool.InstallError, tool.ControlError)) as rejected:
+                            tool.run(args)
+                    self.assertIn(rejected.exception.code, ('SIGNATURE_INVALID', 'RELEASE_COPY_CHANGED'))
+                    self.assertFalse(args.output.exists())
+                finally:
+                    if args.output.exists():
+                        shutil.rmtree(args.output)
+
+    def test_owned_temporary_alias_works_with_canonical_inputs(self):
+        target = self.root / 'temporary-real'
+        target.mkdir(mode=0o700)
+        alias = self.root / 'temporary-alias'
+        alias.symlink_to(target, target_is_directory=True)
+        result = subprocess.run([sys.executable, str(ROOT / 'tools/release/envelope.py'), 'prepare',
+                                 *self.common, '--output', str(self.root / 'aliased-temp-output')],
+                                env={**os.environ, 'TMPDIR': str(alias)}, capture_output=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # User-provided aliases remain forbidden, unlike tool-owned temporaries.
+        trust_alias = self.root / 'trust-alias'
+        trust_alias.symlink_to(self.root / 'trust.json')
+        common = self.common.copy()
+        common[common.index('--trust') + 1] = str(trust_alias)
+        self.cli('prepare', '--output', self.root / 'bad-user-alias', common=common, ok=False)
+
+    def test_parser_never_echoes_malformed_values_or_unknown_arguments(self):
+        sensitive = 'synthetic-sensitive-value-do-not-echo'
+        for args in ([sensitive], ['prepare', *self.common, '--output', '/synthetic/private/path', '--unknown', sensitive],
+                     ['prepare', *self.common, '--sequence', sensitive, '--output', '/synthetic/private/path']):
+            with self.subTest(args=args[:1]):
+                result = subprocess.run([sys.executable, str(ROOT / 'tools/release/envelope.py'), *args],
+                                        capture_output=True, timeout=20)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn(sensitive.encode(), result.stdout + result.stderr)
+                self.assertNotIn(b'/synthetic/private/path', result.stdout + result.stderr)
+                self.assertEqual(json.loads(result.stdout), {'result': 'RELEASE_ARGUMENTS_INVALID'})
+                self.assertEqual(result.stderr, b'')
 
     def test_reproducible_crlf_checkout_untracked_exclusion_and_drift(self):
         request = self.prepare()

@@ -27,16 +27,29 @@ spec.loader.exec_module(provision)
 FROZEN = 'ebd1f240d56416e56bfdd8b37726fb59da565d381e1ee84da678d95bdbfccfa1'
 
 
+def identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def directory(path):
+    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in Path(path).absolute().parts[1:]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def read(path, bound=package.MAX_PACKAGE):
     """Pin each directory with no-follow descriptors; bound private regular files."""
     require(os.name == 'posix', 'RELEASE_POSIX_REQUIRED')
     path = Path(path).absolute()
-    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
+    fd = directory(path.parent)
     try:
-        for part in path.parts[1:-1]:
-            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-            os.close(fd)
-            fd = nxt
         file_fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
         try:
             before = os.fstat(file_fd)
@@ -46,11 +59,56 @@ def read(path, bound=package.MAX_PACKAGE):
                 data = stream.read(bound + 1)
             after = os.fstat(file_fd)
             named = os.stat(path.name, dir_fd=fd, follow_symlinks=False)
-            identity = lambda info: (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
             require(identity(before) == identity(after) == identity(named) and len(data) == before.st_size, 'RELEASE_INPUT_CHANGED')
             return data
         finally:
             os.close(file_fd)
+    finally:
+        os.close(fd)
+
+
+def exact_layout(root, expected):
+    """Bounded descriptor walk: exact private files/directories, no links/extras."""
+    require(len(expected) <= package.MAX_ENTRIES + 32
+            and sum(map(len, expected.values())) <= 3 * package.MAX_PACKAGE
+            and all(package.safe_relative(n) for n in expected), 'RELEASE_LAYOUT_BOUND')
+    root = Path(root).absolute()
+    def walk(fd, prefix):
+        before = os.fstat(fd)
+        require(stat.S_ISDIR(before.st_mode) and stat.S_IMODE(before.st_mode) == 0o700
+                and before.st_uid == os.geteuid(), 'RELEASE_PRIVATE_DIRECTORY_REQUIRED')
+        children = {name[len(prefix):].split('/')[0] for name in expected if name.startswith(prefix)}
+        seen = set()
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                require(entry.name in children and entry.name not in seen, 'RELEASE_LAYOUT_INVALID')
+                seen.add(entry.name)
+                name = prefix + entry.name
+                info = entry.stat(follow_symlinks=False)
+                if name in expected:
+                    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                            and info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o600,
+                            'RELEASE_PRIVATE_INPUT_REQUIRED')
+                    require(read(root / name) == expected[name], 'RELEASE_COPY_CHANGED')
+                else:
+                    require(stat.S_ISDIR(info.st_mode), 'RELEASE_LAYOUT_INVALID')
+                    child = os.open(entry.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                    try:
+                        require(identity(info) == identity(os.fstat(child)), 'RELEASE_INPUT_CHANGED')
+                        walk(child, name + '/')
+                    finally:
+                        os.close(child)
+                require(identity(info) == identity(os.stat(entry.name, dir_fd=fd, follow_symlinks=False)),
+                        'RELEASE_INPUT_CHANGED')
+        require(seen == children and identity(before) == identity(os.fstat(fd)), 'RELEASE_LAYOUT_CHANGED')
+    fd = directory(root)
+    try:
+        walk(fd, '')
+        rebound = directory(root)
+        try:
+            require(identity(os.fstat(fd)) == identity(os.fstat(rebound)), 'RELEASE_LAYOUT_CHANGED')
+        finally:
+            os.close(rebound)
     finally:
         os.close(fd)
 
@@ -118,23 +176,24 @@ def build(repo, pins, destination):
     return blobs, value
 
 
-def application(blobs, commit, destination):
-    records, bootstrap = {}, {}
+def application_files(blobs, commit):
+    records, bootstrap, files = {}, {}, {}
     for name, data in blobs.items():
         record = {'sha256': digest(data), 'size': len(data)}
         if package.allowed_content(name) or name == 'manifests/entware-seed.json':
-            provision.write(destination, 'public-runtime/' + name, data)
+            files['application/public-runtime/' + name] = data
             records[name] = record
         elif name.startswith('desktop/seed/'):
             short = name[len('desktop/seed/'):]
-            provision.write(destination, 'seed-bootstrap/' + short, data)
+            files['application/seed-bootstrap/' + short] = data
             bootstrap[short] = record
     manifest = {'schema': 'routerkit.install-bundle.v1', 'source_commit': commit, 'target': 'linux-arm64',
                 'source_format': 'json', 'production_provisioned': False, 'hardware_acceptance': [],
                 'release_authority': None, 'native_write_contract': None, 'public_runtime': records,
                 'xray_manifest_sha256': records['manifests/xray-artifacts.json']['sha256'],
                 'dependency_lock_sha256': digest(blobs['desktop/requirements.lock']), 'seed_bootstrap': bootstrap}
-    provision.write(destination, 'install-bundle.json', encode(manifest))
+    files['application/install-bundle.json'] = encode(manifest)
+    return files
 
 
 def request(metadata, archive, trust):
@@ -150,27 +209,25 @@ def run(args):
     pins = {k: getattr(args, k) for k in ('source_commit', 'version', 'sequence', 'expires', 'package_url')}
     require(pins['sequence'] >= trust['minimum_sequence'], 'RELEASE_SEQUENCE_FLOOR')
     with tempfile.TemporaryDirectory(prefix='routerkit-release-') as temporary:
-        base = Path(temporary)
+        # Resolve only this tool-owned temporary path; user inputs stay no-follow.
+        base = Path(temporary).resolve(strict=True)
         blobs, value = build(args.source, pins, base)
         metadata = read(base / 'package/release.json', package.MAX_FILE)
         archive = read(base / 'package/routerkit.tar')
-        expected_request = request(metadata, archive, trust)
-        application(blobs, pins['source_commit'], base / 'application')
+        unsigned = {'release.json': metadata, 'routerkit.tar': archive,
+                    'signing-input.bin': metadata, 'request.json': request(metadata, archive, trust),
+                    **application_files(blobs, pins['source_commit'])}
+        layout = unsigned
         if args.mode != 'prepare':
-            candidate = args.candidate
-            for path in (base / 'application').rglob('*'):
-                if path.is_file():
-                    relative = path.relative_to(base / 'application')
-                    require(read(candidate / 'application' / relative) == read(path), 'RELEASE_APPLICATION_CHANGED')
-            require(read(candidate / 'release.json', package.MAX_FILE) == metadata
-                    and read(candidate / 'routerkit.tar') == archive, 'RELEASE_SOURCE_RECONSTRUCTION_MISMATCH')
             if args.mode == 'assemble':
-                require(read(candidate / 'signing-input.bin', package.MAX_FILE) == metadata
-                        and read(candidate / 'request.json') == expected_request, 'RELEASE_REQUEST_CHANGED')
+                exact_layout(args.candidate, unsigned)
                 signature = read(args.signature, 64)
             else:
-                signature = read(candidate / 'release.sig', 64)
-                require(read(candidate / 'trust.json', 16384) == encode(trust), 'RELEASE_AUTHORITY_MISMATCH')
+                signature = read(args.candidate / 'release.sig', 64)
+            layout = {name: data for name, data in unsigned.items() if name not in ('request.json', 'signing-input.bin')}
+            layout.update({'release.sig': signature, 'trust.json': encode(trust)})
+            if args.mode == 'verify':
+                exact_layout(args.candidate, layout)
             provision.write(base, 'release.sig', signature)
             verified = package.obtain(trust, metadata_file=base / 'package/release.json', signature_file=base / 'release.sig')
             require(verified == value, 'RELEASE_METADATA_CHANGED')
@@ -181,27 +238,26 @@ def run(args):
             return {'result': 'RELEASE_OFFLINE_VERIFIED', 'source_commit': pins['source_commit'],
                     'package_sha256': digest(archive), 'hardware_tested': False, 'published': False}
         with provision.output(args.output) as output:
-            for name, data in (('release.json', metadata), ('routerkit.tar', archive)):
+            for name, data in layout.items():
                 provision.write(output, name, data)
-            if args.mode == 'prepare':
-                provision.write(output, 'signing-input.bin', metadata)
-                provision.write(output, 'request.json', expected_request)
-            else:
-                provision.write(output, 'release.sig', signature)
-                provision.write(output, 'trust.json', encode(trust))
-            application(blobs, pins['source_commit'], output / 'application')
-            # Rebind copied bytes, not just the originals.
-            require(read(output / 'release.json') == metadata and read(output / 'routerkit.tar') == archive,
-                    'RELEASE_COPY_CHANGED')
             if args.mode == 'assemble':
-                package.obtain(package.schema.validate_trust(read(output / 'trust.json', 16384)),
-                               metadata_file=output / 'release.json', signature_file=output / 'release.sig')
+                # Always verify against the original independent authority.
+                verified = package.obtain(trust, metadata_file=output / 'release.json', signature_file=output / 'release.sig')
+                require(verified == value, 'RELEASE_METADATA_CHANGED')
+            # Rebind every copied byte and type, including authority/signature and
+            # the entire application closure, before atomic publication.
+            exact_layout(output, layout)
         return {'result': 'RELEASE_UNSIGNED_PREPARED' if args.mode == 'prepare' else 'RELEASE_ASSEMBLED',
                 'hardware_tested': False, 'published': False}
 
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise InstallError('RELEASE_ARGUMENTS_INVALID')
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = Parser(description=__doc__)
     commands = parser.add_subparsers(dest='mode', required=True)
     for mode in ('prepare', 'assemble', 'verify'):
         cmd = commands.add_parser(mode)
@@ -217,8 +273,8 @@ def main(argv=None):
             cmd.add_argument('--signature', type=Path, required=True)
         if mode != 'verify':
             cmd.add_argument('--output', type=Path, required=True)
-    args = parser.parse_args(argv)
     try:
+        args = parser.parse_args(argv)
         require(os.name == 'posix', 'RELEASE_POSIX_REQUIRED')
         print(encode(run(args)).decode(), end='')
         return 0

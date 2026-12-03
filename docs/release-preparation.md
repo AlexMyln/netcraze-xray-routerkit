@@ -9,7 +9,12 @@ Use an independently reviewed source clone and public update-trust file. Keep
 inputs as owner-only regular files (0600), outputs under an existing private
 0700 directory. Symlinks, hardlinks and permissive inputs fail closed. Each
 output is a new directory, atomically published without overwriting an existing
-output. A failed command returns nonzero; no output means no completed result.
+output. The complete candidate and copied output inventory must match exactly,
+including private directory/file modes; extra files, directories and links are
+rejected. Copied signatures, trust and application data are rebound to the
+validated independent inputs before publication. Only tool-owned temporary paths
+are canonicalized; user-provided aliases remain forbidden. Argument errors return
+a fixed code without echoing raw values or paths. A failed command returns nonzero; no output means no completed result.
 After an interrupted command, inspect before retrying with a new output path.
 
 All three commands require these independent expectations:
