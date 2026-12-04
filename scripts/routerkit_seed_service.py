@@ -210,6 +210,9 @@ class SeedServer(ThreadingMixIn, HTTPServer):
         except BaseException:
             with self.connection_lock:
                 self.connections.pop(request, None)
+            # ThreadingMixIn records the worker before Thread.start(). Reap
+            # an unstarted worker even when no later accept will do so.
+            self._threads.reap()
             raise
 
     def process_request_thread(self, request, address):

@@ -347,6 +347,29 @@ class SeedTLSTests(unittest.TestCase):
         self.assertFalse((self.directory / "enrollment.json").exists())
         self.jobs.observe.assert_not_called()
 
+    def test_last_worker_start_failure_releases_socket_and_enrollment_on_close(self):
+        self.start()
+        failed = threading.Event()
+        original = threading.Thread.start
+        def start(thread):
+            if getattr(thread._target, "__self__", None) is self.server:
+                # This is the last accept. A later successful accept must not
+                # accidentally reap the unstarted worker and hide the defect.
+                self.server.completed = True
+                failed.set()
+                raise RuntimeError("synthetic worker start failure")
+            return original(thread)
+        with patch.object(threading.Thread, "start", start):
+            peer = self.peer()
+            self.assertTrue(failed.wait(2))
+            self.thread.join(3)
+        self.assertFalse(self.thread.is_alive())
+        self.assertEqual(self.errors, [])
+        self.wait_connections(0)
+        self.assertEqual(peer.recv(1), b"")
+        self.assertFalse((self.directory / "enrollment.json").exists())
+        self.jobs.submit.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
