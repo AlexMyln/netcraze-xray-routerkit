@@ -2,6 +2,7 @@
 from __future__ import annotations
 import argparse
 import contextlib
+import fcntl
 import getpass
 import hashlib
 import hmac
@@ -20,6 +21,7 @@ import signal
 import socket
 from socketserver import ThreadingMixIn
 import ssl
+import stat
 import subprocess
 import sys
 import threading
@@ -35,6 +37,7 @@ JOBS = DIRECTORY + '/jobs'
 COOKIE = '__Host-routerkit'
 SESSION_TTL = 3600
 MAX_JOBS = 32
+_RECEIPTS_HELD = set()
 ID = re.compile(r'^[0-9a-f]{32}$')
 ENV = {'PATH': '/opt/sbin:/opt/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/opt', 'PYTHONDONTWRITEBYTECODE': '1'}
 INIT = b'#!/bin/sh\nexec /opt/bin/python3 -I -B /opt/lib/routerkit/panel-v1/routerkit_panel_boot.py "${1:-}"\n'
@@ -151,13 +154,52 @@ class Jobs:
         subprocess.Popen([str(self.root / 'bin/routerkit'), 'panel', 'job', job_id], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=ENV, start_new_session=True, close_fds=True)
 
+    @contextlib.contextmanager
+    def receipts(self):
+        """Short cross-process receipt I/O lock, independent of the mutator.
+
+        Lock the existing directory, so a GET creates no lock/state file. All
+        receipt reads, replacements and retention share this stable inode.
+        Acquire the common mutator first when both are needed; never hold this
+        lock through execution or worker launch. Same-thread nesting is local.
+        """
+        key = (os.getpid(), threading.get_ident(), str(self.root))
+        if key in _RECEIPTS_HELD:
+            yield
+            return
+        directory = self.root / JOBS
+        c.chain(self.root, directory / 'receipt')
+        try:
+            fd = os.open(str(directory), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            fail('JOB_NOT_FOUND', 404)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            before = os.fstat(fd)
+            try:
+                current = directory.lstat()
+            except FileNotFoundError:
+                fail('UNSAFE_DIRECTORY')
+            if (not stat.S_ISDIR(before.st_mode) or before.st_uid != os.geteuid() or before.st_mode & 0o022
+                    or (before.st_dev, before.st_ino, before.st_mode, before.st_uid)
+                    != (current.st_dev, current.st_ino, current.st_mode, current.st_uid)):
+                fail('UNSAFE_DIRECTORY')
+            _RECEIPTS_HELD.add(key)
+            try:
+                yield
+            finally:
+                _RECEIPTS_HELD.remove(key)
+        finally:
+            os.close(fd)
+
     def read(self, job_id):
         if not isinstance(job_id, str) or not ID.fullmatch(job_id):
             fail('JOB_ID_INVALID')
-        item = private_json(self.root, JOBS + '/' + job_id + '.json')
-        if item is None:
-            fail('JOB_NOT_FOUND', 404)
-        return {k: item[k] for k in ('id', 'state', 'action', 'created', 'result') if k in item}
+        with self.receipts():
+            item = private_json(self.root, JOBS + '/' + job_id + '.json')
+            if item is None:
+                fail('JOB_NOT_FOUND', 404)
+            return {k: item[k] for k in ('id', 'state', 'action', 'created', 'result') if k in item}
 
     def submit(self, body):
         if not isinstance(body, dict) or set(body) != {'request_id', 'action', 'params'} or not isinstance(body['request_id'], str) or not ID.fullmatch(body['request_id']):
@@ -167,35 +209,36 @@ class Jobs:
         identifier = body['request_id']
         fingerprint = c.digest(c.encode(request))
         with c.mutation(self.root):
-            self.reconcile()
-            directory = self.root / JOBS
-            c.mkdir(self.root, directory)
-            existing = private_json(self.root, JOBS + '/' + identifier + '.json')
-            if existing:
-                if existing['fingerprint'] != fingerprint:
-                    fail('IDEMPOTENCY_CONFLICT', 409)
-                return self.read(identifier)
-            rows = list(directory.iterdir())
-            if len(rows) > MAX_JOBS * 2:
-                fail('JOB_STATE_UNPROVEN', 503)
-            records = []
-            for row in rows:
-                if row.name.endswith('.json') and ID.fullmatch(row.stem):
-                    value = private_json(self.root, JOBS + '/' + row.name)
-                    records.append((row, value))
-                    if value['state'] in ('queued', 'running'):
-                        fail('BUSY', 409)
-            # Bounded retention, removing only exact recognized completed jobs.
-            while len(records) >= MAX_JOBS:
-                row, old = min(records, key=lambda pair: pair[1]['created'])
-                c.remove(self.root, row)
-                request_path = directory / (row.stem + '.request')
-                if request_path.exists():
-                    c.remove(self.root, request_path)
-                records.remove((row, old))
-            put(self.root, JOBS + '/' + identifier + '.request', request)
-            put(self.root, JOBS + '/' + identifier + '.json', {'id': identifier, 'state': 'queued', 'action': request['action'],
-                'created': int(time.time()), 'fingerprint': fingerprint})
+            c.mkdir(self.root, self.root / JOBS)
+            with self.receipts():
+                self.reconcile_locked()
+                directory = self.root / JOBS
+                existing = private_json(self.root, JOBS + '/' + identifier + '.json')
+                if existing:
+                    if existing['fingerprint'] != fingerprint:
+                        fail('IDEMPOTENCY_CONFLICT', 409)
+                    return self.read(identifier)
+                rows = list(directory.iterdir())
+                if len(rows) > MAX_JOBS * 2:
+                    fail('JOB_STATE_UNPROVEN', 503)
+                records = []
+                for row in rows:
+                    if row.name.endswith('.json') and ID.fullmatch(row.stem):
+                        value = private_json(self.root, JOBS + '/' + row.name)
+                        records.append((row, value))
+                        if value['state'] in ('queued', 'running'):
+                            fail('BUSY', 409)
+                # Bounded retention, removing only exact recognized completed jobs.
+                while len(records) >= MAX_JOBS:
+                    row, old = min(records, key=lambda pair: pair[1]['created'])
+                    c.remove(self.root, row)
+                    request_path = directory / (row.stem + '.request')
+                    if request_path.exists():
+                        c.remove(self.root, request_path)
+                    records.remove((row, old))
+                put(self.root, JOBS + '/' + identifier + '.request', request)
+                put(self.root, JOBS + '/' + identifier + '.json', {'id': identifier, 'state': 'queued', 'action': request['action'],
+                    'created': int(time.time()), 'fingerprint': fingerprint})
         # Launch after dropping the shared flock: frozen dispatch is itself a
         # nonblocking lock owner. A fast child must not race its parent lock.
         try:
@@ -207,22 +250,22 @@ class Jobs:
         return self.read(identifier)
 
     def finish(self, job_id, result, *, failed=False):
-        path = JOBS + '/' + job_id + '.json'
-        item = private_json(self.root, path)
-        item.update(state='failed' if failed else 'complete', result=result)
-        item.pop('pid', None)
-        put(self.root, path, item)
-        request = self.root / JOBS / (job_id + '.request')
-        if request.exists():
-            c.remove(self.root, request)
+        with self.receipts():
+            path = JOBS + '/' + job_id + '.json'
+            item = private_json(self.root, path)
+            item.update(state='failed' if failed else 'complete', result=result)
+            item.pop('pid', None)
+            put(self.root, path, item)
+            request = self.root / JOBS / (job_id + '.request')
+            if request.exists():
+                c.remove(self.root, request)
 
     def poll(self, job_id):
         # A dead worker must reach a terminal receipt even while the live daemon
         # rejects active state reads pending explicit source recovery. A busy
         # live writer remains pollable; never replay or recover an active job.
         try:
-            with c.mutation(self.root):
-                self.reconcile()
+            self.reconcile()
         except c.ControlError as exc:
             if exc.code != 'BUSY':
                 raise
@@ -230,9 +273,14 @@ class Jobs:
 
     def reconcile(self):
         """Never retry a mutation after unknown completion or power loss."""
+        with c.mutation(self.root):
+            if (self.root / JOBS).exists():
+                with self.receipts():
+                    self.reconcile_locked()
+
+    def reconcile_locked(self):
+        # Caller holds common mutation + receipt locks, in that order.
         directory = self.root / JOBS
-        if not directory.exists():
-            return
         rows = list(directory.iterdir())
         if len(rows) > MAX_JOBS * 2:
             fail('JOB_STATE_UNPROVEN', 503)
@@ -259,7 +307,7 @@ class Jobs:
     def run(self, identifier, home):
         if not ID.fullmatch(identifier):
             fail('JOB_ID_INVALID')
-        with c.mutation(self.root):
+        with c.mutation(self.root), self.receipts():
             item = private_json(self.root, JOBS + '/' + identifier + '.json')
             if not item or item['state'] != 'queued':
                 fail('JOB_ALREADY_CLAIMED', 409)

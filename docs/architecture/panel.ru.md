@@ -69,6 +69,20 @@ request id. Повтор id возвращает ту же job; изменени
 lock и выполняется в main thread. Same-process library writers nest; bypass
 flag/inherited-lock exception нет.
 
+Обновлённые читатели и писатели job также используют короткий receipt I/O flock
+на существующем каталоге jobs с проверкой identity/owner/mode каталога. Claim,
+reconciliation, публикация и retention получают общий mutation lock перед
+receipt lock, когда нужны оба. Выполнение действия и запуск worker не держат
+receipt lock. Живая job остаётся доступна для polling при BUSY общего mutator;
+чтение receipt не создаёт lock-файл и не запускает recovery. Строгие проверки
+drift в frozen protected reader сохраняются.
+
+Уже работающий исторический worker без receipt-lock protocol остаётся под
+прежним контрактом и в этой координации не участвует. Его фактическое завершение
+нужно запросить и проверить; неизвестный outcome нельзя повторять, а отказ
+protected reader нельзя подавлять. Тесты нового source и CI не подтверждают
+приёмку такого исторического перехода old-to-new или оборудования роутера.
+
 Во время обслуживания web daemon не удерживает shared lock. При запуске под
 коротким lock он фиксирует metadata файлов, выполняет полный owning integrity/
 storage guard и подтверждает неизменность metadata. Сначала request проходит

@@ -70,6 +70,20 @@ race its parent's lock. Workers use a new process session, claim once under the
 common lock and run in their main thread. Same-process library writers nest;
 no bypass flag or inherited-lock exception exists.
 
+Updated job readers and writers also share a short receipt I/O flock on the
+existing jobs directory, with directory identity/owner/mode checks. Claim,
+reconciliation, publication and retention acquire the common mutation lock
+before this receipt lock when both are needed. Neither execution nor worker
+launch holds the receipt lock. A live job remains pollable while the common
+mutator is BUSY, and reading a receipt creates no lock file or recovery action.
+Frozen protected reads retain their strict drift checks.
+
+An already running historical worker without the receipt-lock protocol remains
+under its old contract and does not participate in this coordination. Query and
+verify its actual completion; never replay an unknown outcome or suppress a
+protected-read failure. New-source tests and CI do not establish acceptance of
+that historical old-to-new transition or of router hardware.
+
 The web daemon never holds the shared lock while serving. Under a short startup
 lock it captures file metadata, runs the full owning integrity/storage guard,
 and confirms unchanged metadata. Requests enforce throttle/Host/Origin/path
