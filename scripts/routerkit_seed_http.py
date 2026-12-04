@@ -12,6 +12,10 @@ from http.server import BaseHTTPRequestHandler
 from routerkit_first_install_protocol import encode, public_error
 
 def handler(jobs, config, deadline):
+    # Only transport work is concurrent. Parse the bounded body before this
+    # lock so slow peers cannot serialize authenticated target operations.
+    jobs_lock = threading.Lock()
+    retired = False
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         def log_message(self, *_):
@@ -53,6 +57,7 @@ def handler(jobs, config, deadline):
         def do_POST(self):
             self.execute(True)
         def execute(self, write):
+            nonlocal retired
             try:
                 if (time.time() > config["expires"] or time.monotonic() > deadline
                         or self.headers.get_all("Host") != [config["bind"] + ":8444"]
@@ -65,16 +70,11 @@ def handler(jobs, config, deadline):
                     return self.reply(401, {"result": "SEED_AUTH_REQUIRED"})
                 match = re.fullmatch(r"/v1/jobs/([a-f0-9]{32})", self.path)
                 retirement = re.fullmatch(r"/v1/complete/([a-f0-9]{32})", self.path)
-                if retirement and write and self.headers.get_all("Content-Length") == ["0"]:
-                    result = jobs.complete(retirement[1])
-                    self.reply(200, result)
-                    self.server.completed = True
-                    return
-                if self.path == "/v1/observe" and not write:
-                    return self.reply(200, jobs.observe())
-                if not match:
+                complete = retirement and write and self.headers.get_all("Content-Length") == ["0"]
+                observe = self.path == "/v1/observe" and not write
+                if not (match or complete or observe):
                     return self.reply(404, {"result": "SEED_OPERATION_DENIED"})
-                if write:
+                if match and write:
                     lengths = self.headers.get_all("Content-Length", [])
                     if len(lengths) != 1 or not lengths[0].isdigit() or not 0 < int(lengths[0]) <= 2 * 1024 * 1024:
                         return self.reply(400, {"result": "SEED_REQUEST_BOUND"})
@@ -82,9 +82,27 @@ def handler(jobs, config, deadline):
                         return self.reply(400, {"result": "SEED_REQUEST_REJECTED"})
                     from routerkit_profile_source import load_json_payload
                     value = load_json_payload(self.rfile.read(int(lengths[0])).decode())
-                    result = jobs.submit(match[1], value)
-                else:
-                    result = jobs.status(match[1])
+                with jobs_lock:
+                    # Recheck after waiting: retirement/TTL cannot leave a
+                    # previously authenticated request free to start a job.
+                    if (retired or getattr(self.server, "closing", False)
+                            or time.time() > config["expires"] or time.monotonic() > deadline):
+                        return self.reply(403, {"result": "SEED_REQUEST_REJECTED"})
+                    if complete:
+                        result = jobs.complete(retirement[1])
+                        retired = True
+                    elif observe:
+                        result = jobs.observe()
+                    elif write:
+                        result = jobs.submit(match[1], value)
+                    else:
+                        result = jobs.status(match[1])
+                if complete:
+                    try:
+                        self.reply(200, result)
+                    finally:
+                        self.server.completed = True
+                    return
                 return self.reply(200, result)
             except Exception as error:
                 code = public_error(getattr(error, "code", "FIRST_INSTALL_RECOVERY_REQUIRED"))
