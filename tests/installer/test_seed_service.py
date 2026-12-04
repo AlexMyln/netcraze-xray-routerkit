@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import socket
 import ssl
 import tempfile
 import threading
@@ -77,7 +78,7 @@ class SeedTLSTests(unittest.TestCase):
     setUp = SeedJobTests.setUp
     put = SeedJobTests.put
 
-    def test_tls_auth_host_origin_allowlist_jobs_and_final_retirement(self):
+    def start(self, *, lifetime=60):
         from tests.installer.test_native_install import NativeInstallTests, x509
         if x509 is None:
             self.skipTest("desktop pinned cryptography dependency")
@@ -88,18 +89,27 @@ class SeedTLSTests(unittest.TestCase):
         self.c.mkdir(self.root, directory)
         for name, source in (("server.crt", "test.crt"), ("server.key", "test.key")):
             self.c.publish(self.root, directory / name, (Path(fixture.tmp.name) / source).read_bytes())
-        token = "a" * 64
+        self.token = "a" * 64
         now = int(time.time())
         import hashlib
         self.put(self.service.SERVICE + "/config.json", {"bind": "localhost", "port": 8444,
-            "storage": self.storage, "created": now, "expires": now + 60,
-            "token_sha256": hashlib.sha256(token.encode()).hexdigest()})
-        self.put(self.service.SERVICE + "/enrollment.json", {"token": token})
+            "storage": self.storage, "created": now, "expires": now + lifetime,
+            "token_sha256": hashlib.sha256(self.token.encode()).hexdigest()})
+        self.put(self.service.SERVICE + "/enrollment.json", {"token": self.token})
+        self.directory = directory
         created = threading.Event()
-        original = self.service.HTTPServer
+        original = self.service.SeedServer
         actual = []
+        self.peer_addresses = {}
+        class LocalServer(original):
+            def get_request(server):
+                request, address = super().get_request()
+                # macOS cannot bind other 127/8 sources without host network
+                # changes. Model only peer metadata, retaining real TLS and
+                # the production accept/worker/cleanup implementation.
+                return request, (self.peer_addresses.pop(address[1], address[0]), address[1])
         def factory(_address, handler):
-            server = original(("127.0.0.1", 0), handler)
+            server = LocalServer(("127.0.0.1", 0), handler)
             actual.append(server)
             created.set()
             return server
@@ -107,43 +117,258 @@ class SeedTLSTests(unittest.TestCase):
         jobs.status.return_value = {"id": "b" * 32, "state": "unknown"}
         jobs.submit.return_value = {"id": "b" * 32, "state": "accepted"}
         jobs.complete.return_value = {"state": "complete"}
-        errors = []
+        self.errors = []
         def run():
             try:
                 self.service.serve(self.root)
             except Exception as error:
-                errors.append(type(error).__name__)
-        with patch.object(self.service, "HTTPServer", side_effect=factory), patch.object(self.service, "SeedJobs", return_value=jobs):
-            thread = threading.Thread(target=run, daemon=True)
-            thread.start()
-            self.assertTrue(created.wait(5))
-            context = ssl.create_default_context(cafile=str(directory / "server.crt"))
-            def request(method, path, *, authorized=True, extra=None, body=None):
-                headers = {"Host": "localhost:8444"}
-                if authorized:
-                    headers["Authorization"] = "Bearer " + token
-                headers.update(extra or {})
-                client = http.client.HTTPSConnection("127.0.0.1", actual[0].server_port, context=context, timeout=5)
-                client.request(method, path, body=body, headers=headers)
-                response = client.getresponse()
-                result = response.status, json.loads(response.read())
-                client.close()
-                return result
-            self.assertEqual(request("GET", "/v1/jobs/" + "b" * 32, authorized=False)[0], 401)
-            self.assertEqual(request("GET", "/v1/jobs/" + "b" * 32, extra={"Origin": "https://example.com"})[0], 403)
-            self.assertEqual(request("GET", "/rci/parse")[0], 404)
-            self.assertEqual(request("GET", "/v1/jobs/" + "b" * 32)[1]["state"], "unknown")
-            jobs.status.side_effect = self.c.ControlError('A' * 64, 1)
-            self.assertEqual(request('GET', '/v1/jobs/' + 'b' * 32),
-                             (409, {'result': 'SEED_JOB_REVIEW_REQUIRED'}))
-            jobs.status.side_effect = None
-            value = json.dumps({"action": "runtime", "params": {"selection": "synthetic-secret"}}).encode()
-            self.assertEqual(request("POST", "/v1/jobs/" + "b" * 32, body=value, extra={"Content-Type": "application/json"})[1]["state"], "accepted")
-            self.assertEqual(request("POST", "/v1/complete/" + 'b' * 32, body=b"")[1], {"state": "complete"})
-            thread.join(5)
-            self.assertFalse(thread.is_alive())
-        self.assertEqual(errors, [])
-        self.assertFalse((directory / "enrollment.json").exists())
+                self.errors.append(type(error).__name__)
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(self.service, "SeedServer", side_effect=factory))
+        stack.enter_context(patch.object(self.service, "SeedJobs", return_value=jobs))
+        self.thread = threading.Thread(target=run, daemon=True)
+        self.thread.start()
+        self.assertTrue(created.wait(5))
+        self.server, self.jobs = actual[0], jobs
+        self.context = ssl.create_default_context(cafile=str(directory / "server.crt"))
+        def stop():
+            self.server.completed = True
+            self.thread.join(5)
+            self.assertFalse(self.thread.is_alive())
+            self.assertEqual(self.errors, [])
+        self.addCleanup(stop)
+
+    def request(self, method, path, *, authorized=True, extra=None, body=None):
+        headers = {"Host": "localhost:8444"}
+        if authorized:
+            headers["Authorization"] = "Bearer " + self.token
+        headers.update(extra or {})
+        client = http.client.HTTPSConnection("127.0.0.1", self.server.server_port, context=self.context, timeout=2)
+        try:
+            client.request(method, path, body=body, headers=headers)
+            response = client.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            client.close()
+
+    def peer(self, *, tls=False, address=None):
+        peer = socket.socket()
+        peer.settimeout(2)
+        peer.bind(("127.0.0.1", 0))
+        if address:
+            self.peer_addresses[peer.getsockname()[1]] = address
+        peer.connect(("127.0.0.1", self.server.server_port))
+        if tls:
+            peer = self.context.wrap_socket(peer, server_hostname="localhost")
+        self.addCleanup(peer.close)
+        return peer
+
+    def wait_connections(self, count):
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            with self.server.connection_lock:
+                if len(self.server.connections) == count:
+                    return
+            time.sleep(.01)
+        self.fail("seed connection count did not reach %d" % count)
+
+    def post(self):
+        return self.request("POST", "/v1/jobs/" + "b" * 32,
+            body=b'{"action":"runtime","params":{}}', extra={"Content-Type": "application/json"})
+
+    def test_tls_auth_host_origin_allowlist_jobs_and_final_retirement(self):
+        self.start()
+        self.assertEqual(self.request("GET", "/v1/jobs/" + "b" * 32, authorized=False)[0], 401)
+        self.assertEqual(self.request("GET", "/v1/jobs/" + "b" * 32, extra={"Origin": "https://example.com"})[0], 403)
+        self.assertEqual(self.request("GET", "/v1/jobs/" + "b" * 32, extra={"Host": "different-target:8444"})[0], 403)
+        self.assertEqual(self.request("POST", "/v1/jobs/" + "b" * 32, body=b"{}",
+            extra={"Content-Type": "application/json", "Content-Length": str(2 * 1024 * 1024 + 1)})[0], 400)
+        self.assertEqual(self.request("POST", "/v1/jobs/" + "b" * 32, body=b"{}",
+            extra={"Content-Type": "text/plain"})[0], 400)
+        self.assertEqual(self.request("GET", "/rci/parse")[0], 404)
+        self.assertEqual(self.request("GET", "/v1/jobs/" + "b" * 32)[1]["state"], "unknown")
+        self.jobs.status.side_effect = self.c.ControlError('A' * 64, 1)
+        self.assertEqual(self.request('GET', '/v1/jobs/' + 'b' * 32),
+                         (409, {'result': 'SEED_JOB_REVIEW_REQUIRED'}))
+        self.jobs.status.side_effect = None
+        self.assertEqual(self.post()[1]["state"], "accepted")
+        self.assertEqual(self.request("POST", "/v1/complete/" + 'b' * 32, body=b"")[1], {"state": "complete"})
+        self.thread.join(5)
+        self.assertFalse(self.thread.is_alive())
+        self.assertFalse((self.directory / "enrollment.json").exists())
+
+    def test_two_idle_tcp_peers_do_not_block_authenticated_action(self):
+        self.start()
+        self.peer()
+        self.peer()
+        self.wait_connections(2)
+        self.assertEqual(self.post()[1]["state"], "accepted")
+        self.jobs.submit.assert_called_once_with("b" * 32, {"action": "runtime", "params": {}})
+
+    def test_slow_tls_headers_and_authenticated_body_do_not_hold_job_lock(self):
+        self.start()
+        headers = self.peer(tls=True)
+        headers.sendall(b"GET /v1/observe HTTP/1.1\r\nHost: local")
+        body = self.peer(tls=True)
+        body.sendall(("POST /v1/jobs/" + "c" * 32 + " HTTP/1.1\r\nHost: localhost:8444\r\n"
+            "Authorization: Bearer " + self.token + "\r\nContent-Type: application/json\r\n"
+            "Content-Length: 100\r\n\r\n{").encode())
+        self.wait_connections(2)
+        self.assertEqual(self.post()[1]["state"], "accepted")
+        self.jobs.submit.assert_called_once()
+
+    def test_overload_has_eight_workers_and_recovers_a_released_slot(self):
+        self.start()
+        peers = [self.peer(address="192.0.2.%d" % (10 + i // 3)) for i in range(8)]
+        self.wait_connections(8)
+        self.assertEqual(self.server.request_queue_size, 8)
+        with self.assertRaises((OSError, ssl.SSLError)):
+            self.peer(tls=True)
+        self.wait_connections(8)
+        self.jobs.submit.assert_not_called()
+        peers[0].close()
+        self.wait_connections(7)
+        self.assertEqual(self.post()[1]["state"], "accepted")
+
+    def test_one_peer_cannot_fill_global_capacity_and_peer_slots_are_released(self):
+        self.start()
+        peers = [self.peer(address="192.0.2.10") for _ in range(8)]
+        self.wait_connections(3)
+        # A different peer retains capacity even when the attacker opens as
+        # many connections as the global worker bound.
+        self.assertEqual(self.post()[1]["state"], "accepted")
+        for peer in peers[3:]:
+            self.assertEqual(peer.recv(1), b"")
+        peers[0].close()
+        self.wait_connections(2)
+        self.peer(address="192.0.2.10", tls=True)
+        self.wait_connections(3)
+
+    def test_authenticated_jobs_stay_serialized(self):
+        self.start()
+        entered, release, parsed, second_entered = (threading.Event() for _ in range(4))
+        self.addCleanup(release.set)
+        calls = []
+        def submit(*_):
+            calls.append("entered")
+            if len(calls) == 1:
+                entered.set()
+                self.assertTrue(release.wait(5))
+            else:
+                second_entered.set()
+            return {"state": "accepted"}
+        self.jobs.submit.side_effect = submit
+        results = []
+        def post():
+            results.append(self.post())
+        first = threading.Thread(target=post)
+        first.start()
+        self.assertTrue(entered.wait(2))
+        from routerkit_profile_source import load_json_payload
+        def parse(value):
+            result = load_json_payload(value)
+            parsed.set()
+            return result
+        with patch("routerkit_profile_source.load_json_payload", side_effect=parse):
+            second = threading.Thread(target=post)
+            second.start()
+            self.assertTrue(parsed.wait(2))
+            self.assertFalse(second_entered.wait(.2))
+            self.assertEqual(calls, ["entered"])
+            release.set()
+            first.join(3)
+            second.join(3)
+        self.assertFalse(first.is_alive() or second.is_alive())
+        self.assertEqual([status for status, _ in results], [200, 200])
+        self.assertEqual(len(calls), 2)
+
+    def test_retirement_rejects_waiting_job_and_closes_idle_peers_after_lost_reply(self):
+        self.start()
+        peers = [self.peer(address="192.0.2.10") for _ in range(2)]
+        entered, release, parsed = threading.Event(), threading.Event(), threading.Event()
+        replying, release_reply = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        self.addCleanup(release_reply.set)
+        def complete(*_):
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return {"state": "complete"}
+        self.jobs.complete.side_effect = complete
+        handler = self.server.RequestHandlerClass
+        original = handler.reply
+        def reply(connection, status, value):
+            if status == 200 and connection.path.startswith("/v1/complete/"):
+                replying.set()
+                self.assertTrue(release_reply.wait(3))
+                raise ConnectionResetError("synthetic lost completion reply")
+            return original(connection, status, value)
+        results = []
+        def request(call):
+            try:
+                results.append(call())
+            except (OSError, http.client.HTTPException):
+                results.append("disconnected")
+        from routerkit_profile_source import load_json_payload
+        def parse(value):
+            result = load_json_payload(value)
+            parsed.set()
+            return result
+        with patch.object(handler, "reply", reply), patch("routerkit_profile_source.load_json_payload", side_effect=parse):
+            final = threading.Thread(target=request, args=(lambda: self.request("POST", "/v1/complete/" + "b" * 32, body=b""),))
+            final.start()
+            self.assertTrue(entered.wait(2))
+            waiting = threading.Thread(target=request, args=(self.post,))
+            waiting.start()
+            self.assertTrue(parsed.wait(2))
+            release.set()
+            self.assertTrue(replying.wait(2))
+            waiting.join(3)
+            self.assertFalse(waiting.is_alive())
+            self.jobs.submit.assert_not_called()
+            release_reply.set()
+            final.join(3)
+            self.thread.join(3)
+        self.assertFalse(final.is_alive() or waiting.is_alive() or self.thread.is_alive())
+        self.assertTrue(self.server.completed)
+        self.jobs.submit.assert_not_called()
+        self.wait_connections(0)
+        self.assertFalse((self.directory / "enrollment.json").exists())
+        for peer in peers:
+            self.assertEqual(peer.recv(1), b"")
+
+    def test_expiry_closes_idle_connections_and_removes_enrollment(self):
+        self.start(lifetime=2)
+        self.peer()
+        self.peer(tls=True).sendall(b"GET /v1/observe HTTP/1.1\r\n")
+        self.thread.join(4)
+        self.assertFalse(self.thread.is_alive())
+        self.wait_connections(0)
+        self.assertFalse((self.directory / "enrollment.json").exists())
+        self.jobs.observe.assert_not_called()
+
+    def test_last_worker_start_failure_releases_socket_and_enrollment_on_close(self):
+        self.start()
+        failed = threading.Event()
+        original = threading.Thread.start
+        def start(thread):
+            if getattr(thread._target, "__self__", None) is self.server:
+                # This is the last accept. A later successful accept must not
+                # accidentally reap the unstarted worker and hide the defect.
+                self.server.completed = True
+                failed.set()
+                raise RuntimeError("synthetic worker start failure")
+            return original(thread)
+        with patch.object(threading.Thread, "start", start):
+            peer = self.peer()
+            self.assertTrue(failed.wait(2))
+            self.thread.join(3)
+        self.assertFalse(self.thread.is_alive())
+        self.assertEqual(self.errors, [])
+        self.wait_connections(0)
+        self.assertEqual(peer.recv(1), b"")
+        self.assertFalse((self.directory / "enrollment.json").exists())
+        self.jobs.submit.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ path, RCI, certificate bypass, source dialect or workstation execution mode.
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import ThreadingMixIn
 import ipaddress
 import json
 import os
@@ -182,6 +183,63 @@ def provision(root, *, bind, storage):
 from routerkit_seed_http import handler
 
 
+class SeedServer(ThreadingMixIn, HTTPServer):
+    """Bound connection work without letting an idle peer own enrollment."""
+    request_queue_size = 8
+
+    def __init__(self, address, handler):
+        self.connections = {}
+        self.connection_lock = threading.Lock()
+        self.closing = False
+        self.completed = False
+        super().__init__(address, handler)
+
+    def process_request(self, request, address):
+        with self.connection_lock:
+            # Leave capacity for other LAN peers; one source cannot occupy
+            # the complete global bound with idle unauthenticated sockets.
+            accepted = (not self.closing and len(self.connections) < 8
+                        and sum(peer == address[0] for peer in self.connections.values()) < 3)
+            if accepted:
+                self.connections[request] = address[0]
+        if not accepted:
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            with self.connection_lock:
+                self.connections.pop(request, None)
+            # ThreadingMixIn records the worker before Thread.start(). Reap
+            # an unstarted worker even when no later accept will do so.
+            self._threads.reap()
+            raise
+
+    def process_request_thread(self, request, address):
+        # The handler's existing 8s socket/15s absolute bounds also cover the
+        # lazy TLS handshake. At most eight workers and timers can exist.
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            with self.connection_lock:
+                self.connections.pop(request, None)
+
+    def handle_error(self, request, address):
+        pass  # Never print request data, enrollment tokens or helper stderr.
+
+    def server_close(self):
+        with self.connection_lock:
+            self.closing = True
+            connections = list(self.connections)
+        for request in connections:
+            try:
+                request.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        # Join the finite workers before removing enrollment capability.
+        super().server_close()
+
+
 def serve(root=Path("/opt")):
     # No normal admin panel is started, and no Home/adoption gate is weakened.
     config = c.decode(c.read(root / SERVICE / "config.json")[0])
@@ -194,10 +252,9 @@ def serve(root=Path("/opt")):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(str(root / SERVICE / "server.crt"), str(root / SERVICE / "server.key"))
-    server = HTTPServer((config["bind"], 8444), Handler)
+    server = SeedServer((config["bind"], 8444), Handler)
     server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     server.timeout = 1
-    server.completed = False
     try:
         while time.time() <= config["expires"] and time.monotonic() <= deadline and not server.completed:
             server.handle_request()

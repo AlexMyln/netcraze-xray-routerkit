@@ -67,6 +67,27 @@ clones, GitHub pull-request refs and cached commit pages can retain original
 objects; branch/tag rewriting cannot remove those copies. Check those locations
 separately and use GitHub's support process where necessary.
 
+### Retained GitHub metadata
+
+Historical Actions run metadata can retain the original commit identity after a
+branch/tag rewrite. Preserve the relevant metadata and available logs privately,
+identify only the affected completed runs, and check their attached artifacts
+before deleting those exact records. Verify their absence through the API; a
+successful delete response alone is not the final readback. Do not delete
+unrelated CI history or rewrite already-clean branches and tags.
+
+GitHub-managed `refs/pull/*` are read-only. Their cleanup and cached commit views
+require GitHub Support's assessment; removing a branch or an Actions run does
+not prove those copies are gone. A private request should identify the affected
+repository, PRs and original commit IDs and acknowledge that historical PR diffs
+may become unavailable. Describe the type of personal data without including
+its values, raw commit contents or private backup archives. Forks and other
+people's clones require separate evidence; do not claim they were erased.
+
+Old CI links may become unavailable after privacy cleanup. Preserved receipts
+describe the original runs; they do not establish a new build, release or
+hardware acceptance. Keep the existing dated evidence and its limitations.
+
 Русская версия: [public-data-hygiene.ru.md](public-data-hygiene.ru.md).
 
 GitHub references: [commit email setup](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address),
